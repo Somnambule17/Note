@@ -101,7 +101,10 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:paddingStart="22dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="14dp">
 
         <LinearLayout
             android:id="@+id/widget_header_row"
@@ -285,4 +288,25 @@
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Zones tactiles invisibles sur les bords gauche / droit pour changer de note par simple appui (sans déclencher le glissement de la page d'accueil Android) -->
+    <FrameLayout
+        android:id="@+id/widget_edge_prev"
+        android:layout_width="22dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:layout_marginTop="40dp"
+        android:layout_marginBottom="30dp"
+        android:background="#01FFFFFF"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/widget_edge_next"
+        android:layout_width="22dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:layout_marginTop="40dp"
+        android:layout_marginBottom="30dp"
+        android:background="#01FFFFFF"
+        android:visibility="gone" />
 </FrameLayout>

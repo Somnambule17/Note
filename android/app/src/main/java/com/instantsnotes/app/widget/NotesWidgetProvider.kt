@@ -218,6 +218,16 @@ object NotesWidgetUpdater {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        if (hasMultipleNotes) {
+            views.setViewVisibility(R.id.widget_edge_prev, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_edge_next, View.VISIBLE)
+            views.setOnClickPendingIntent(R.id.widget_edge_prev, prevPending)
+            views.setOnClickPendingIntent(R.id.widget_edge_next, nextPending)
+        } else {
+            views.setViewVisibility(R.id.widget_edge_prev, View.GONE)
+            views.setViewVisibility(R.id.widget_edge_next, View.GONE)
+        }
+
         val taskRowIds = listOf(
             R.id.task_row_0, R.id.task_row_1, R.id.task_row_2, R.id.task_row_3,
             R.id.task_row_4, R.id.task_row_5, R.id.task_row_6, R.id.task_row_7

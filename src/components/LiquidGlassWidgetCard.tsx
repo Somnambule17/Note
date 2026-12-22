@@ -120,6 +120,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canSwitch) return;
+    e.stopPropagation();
     revealControls();
     dragStartRef.current = { x: e.clientX, y: e.clientY };
     didSwipeRef.current = false;
@@ -127,6 +128,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragStartRef.current || !canSwitch || !onSwitchNote) return;
+    e.stopPropagation();
     const dx = e.clientX - dragStartRef.current.x;
     const dy = e.clientY - dragStartRef.current.y;
     dragStartRef.current = null;
@@ -441,7 +443,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
         )}
       </div>
 
-      {/* Barre flottante ‹ 1 / N › : cachée au repos, visible pendant 3 s après interaction */}
+      {/* Barre flottante ‹ 1 / N › : cachée au repos, visible pendant 1 s après interaction */}
       {canSwitch && (
         <div
           aria-hidden={!navVisible}
