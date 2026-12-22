@@ -1,0 +1,141 @@
+# PROJET ANDROID — INSTANTS NOTES
+
+Tu es un développeur Android senior spécialisé en Kotlin, Jetpack Compose et widgets Android natifs.
+
+Je souhaite développer une application appelée Instants Notes.
+
+L'objectif est de créer une application de prise de notes dont la fonction principale est de proposer des widgets Android entièrement personnalisables, avec une esthétique Liquid Glass.
+
+## OBJECTIF PRIORITAIRE
+
+Créer une véritable application Android installable sous forme d'APK.
+
+Ne pas créer une application Web ou une simple maquette visuelle.
+
+## 1. TECHNOLOGIES
+
+Utiliser :
+- Kotlin.
+- Jetpack Compose.
+- Android App Widgets avec Glance ou RemoteViews selon les besoins.
+- Room pour les notes.
+- DataStore pour les préférences.
+- Material 3 pour les composants de l'application.
+
+Architecture propre, modulaire et évolutive.
+
+## 2. WIDGETS
+
+Créer cinq formats :
+- 1 × 1.
+- 2 × 1.
+- 2 × 2.
+- 4 × 2.
+- 4 × 4.
+
+Les widgets doivent être redimensionnables lorsque le lanceur Android le permet.
+
+Chaque widget doit être indépendant et posséder :
+- Son propre identifiant.
+- Sa propre note associée.
+- Son propre type de contenu.
+- Ses propres paramètres visuels.
+
+L'utilisateur doit pouvoir installer plusieurs widgets différents simultanément.
+
+## 3. CONTENUS
+
+Deux modes disponibles :
+
+NOTE :
+- Titre.
+- Texte libre.
+- Aperçu du texte.
+- Modification rapide.
+
+LISTE :
+- Ajout de tâches.
+- Cases à cocher interactives.
+- Tâches terminées barrées.
+- Compteur de tâches restantes.
+
+Chaque widget peut choisir son propre mode.
+
+## 4. LIQUID GLASS
+
+Créer une interface moderne inspirée du Liquid Glass.
+
+Prévoir des réglages indépendants pour chaque widget :
+- Transparence de 0 à 100 %.
+- Flou de 0 à 100 %.
+- Couleur du verre.
+- Verre clair, sombre ou teinté.
+- Bordure lumineuse.
+- Intensité de la bordure.
+- Arrondis.
+- Ombres.
+- Couleur du texte.
+- Taille du texte.
+
+Créer un aperçu visuel avant validation.
+
+Utiliser les effets natifs réellement disponibles sur Android. Adapter les effets aux contraintes des widgets natifs sans simuler artificiellement des fonctionnalités non supportées.
+
+## 5. MODIFICATION
+
+Permettre :
+- L'édition directe depuis le widget lorsque techniquement possible.
+- L'ouverture de l'éditeur complet dans l'application.
+- La modification des cases à cocher sans ouvrir l'application.
+- La synchronisation automatique entre tous les écrans et widgets.
+
+## 6. APPLICATION
+
+Créer quatre sections :
+- Accueil.
+- Éditeur.
+- Mes widgets.
+- Personnalisation.
+
+Interface entièrement en français.
+
+## 7. STOCKAGE
+
+- Stockage local Room.
+- Sauvegarde automatique.
+- Aucune connexion obligatoire.
+- Aucun compte utilisateur.
+- Aucun abonnement.
+- Aucune publicité.
+- Conservation des données après redémarrage du téléphone.
+
+## 8. QUALITÉ
+
+- Interface fluide.
+- Design soigné.
+- Aucun bouton décoratif sans fonctionnalité.
+- Gestion des erreurs.
+- Gestion des changements de taille des widgets.
+- Actualisation correcte des widgets.
+- Compatibilité avec les différentes versions Android ciblées.
+
+## 9. MÉTHODE DE DÉVELOPPEMENT
+
+Ne développe pas tout en une seule fois.
+
+Commence par :
+1. Créer l'architecture complète du projet.
+2. Créer la base de données des notes.
+3. Développer l'écran principal.
+4. Développer la création et la modification des notes.
+5. Développer les widgets natifs et leurs cinq formats.
+6. Ajouter les réglages Liquid Glass.
+7. Tester les interactions et la persistance des données.
+
+À chaque étape :
+- Vérifie que le code compile.
+- Ne supprime pas les fonctionnalités déjà opérationnelles.
+- Ne remplace pas du code fonctionnel par des maquettes.
+- Conserve une architecture compatible avec les évolutions futures.
+
+Le résultat final doit être un véritable projet Android compilable et générer un APK installable.

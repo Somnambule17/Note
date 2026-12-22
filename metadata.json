@@ -1,0 +1,6 @@
+{
+  "name": "Instants Notes",
+  "description": "Studio de création et générateur du projet Android natif Instants Notes (Kotlin, Jetpack Compose, Glance, Room, DataStore) avec widgets Liquid Glass personnalisables.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
