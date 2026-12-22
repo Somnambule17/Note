@@ -1,0 +1,116 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Compiler l'APK Instants Notes (Debug)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurer Android SDK (API 35)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ] || [ ! -w "$SDK_DIR" ]; then
+            if [ -d "/usr/local/lib/android/sdk" ] && [ -d "/usr/local/lib/android/sdk/platforms/android-35" ]; then
+              SDK_DIR="/usr/local/lib/android/sdk"
+            else
+              SDK_DIR="$HOME/android-sdk"
+              mkdir -p "$SDK_DIR"
+            fi
+          fi
+          echo "SDK_DIR=$SDK_DIR"
+          java -version
+          ls -la "$SDK_DIR/platforms" 2>/dev/null || true
+          ls -la "$SDK_DIR/build-tools" 2>/dev/null || true
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_DIR" > android/local.properties
+          if [ -d "$SDK_DIR/platforms/android-35" ] && [ -d "$SDK_DIR/build-tools/35.0.0" ]; then
+            echo "Android API 35 et build-tools 35.0.0 déjà installés."
+            exit 0
+          fi
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            FOUND="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "$FOUND" ]; then
+              SDKMANAGER="$FOUND"
+            fi
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Téléchargement des Android Command-Line Tools..."
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            mkdir -p "$SDK_DIR/cmdline-tools/latest"
+            unzip -q -o /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extracted
+            cp -rf /tmp/cmdline-tools-extracted/cmdline-tools/* "$SDK_DIR/cmdline-tools/latest/"
+            chmod +x "$SDK_DIR/cmdline-tools/latest/bin/"*
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Configurer Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+
+      - name: Vérifier l'accès aux dépôts Maven
+        shell: bash
+        run: |
+          set +e
+          echo "Google Maven (apkzlib 8.7.3):"
+          curl -sS -o /dev/null -w "HTTP %{http_code}\n" "https://dl.google.com/dl/android/maven2/com/android/tools/build/apkzlib/8.7.3/apkzlib-8.7.3.pom"
+          echo "Miroir GCS Maven Central:"
+          curl -sS -o /dev/null -w "HTTP %{http_code}\n" "https://maven-central.storage-download.googleapis.com/maven2/org/bouncycastle/bcprov-jdk18on/1.78.1/bcprov-jdk18on-1.78.1.pom"
+          echo "Maven Central:"
+          curl -sS -o /dev/null -w "HTTP %{http_code}\n" "https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.78.1/bcprov-jdk18on-1.78.1.pom"
+
+      - name: Compiler l'APK Debug
+        working-directory: android
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
+        run: gradle assembleDebug --no-daemon --console=plain
+
+      - name: Publier l'APK en artefact téléchargeable
+        uses: actions/upload-artifact@v4
+        with:
+          name: instants-notes-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Publier une Release GitHub (si tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          generate_release_notes: true

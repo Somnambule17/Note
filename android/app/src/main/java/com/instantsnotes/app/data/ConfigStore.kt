@@ -1,0 +1,84 @@
+package com.instantsnotes.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.instantsnotes.app.model.AppThemeMode
+import com.instantsnotes.app.model.GlassConfig
+import com.instantsnotes.app.model.StudioExportBundle
+import com.instantsnotes.app.model.WidgetConfig
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.instantsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "instants_notes_prefs"
+)
+
+/**
+ * Même philosophie que ConfigStore.kt dans Somnambule17/Instants :
+ * stockage local persistant (DataStore Preferences) + import/export JSON direct depuis le studio web.
+ */
+object ConfigStore {
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val AUTO_SAVE = booleanPreferencesKey("auto_save_enabled")
+        val DEFAULT_GLASS_JSON = stringPreferencesKey("default_glass_json")
+    }
+
+    val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    fun observeThemeMode(context: Context): Flow<AppThemeMode> =
+        context.instantsDataStore.data.map { prefs ->
+            val raw = prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM.name
+            runCatching { AppThemeMode.valueOf(raw) }.getOrDefault(AppThemeMode.SYSTEM)
+        }
+
+    suspend fun setThemeMode(context: Context, mode: AppThemeMode) {
+        context.instantsDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    fun observeAutoSave(context: Context): Flow<Boolean> =
+        context.instantsDataStore.data.map { prefs -> prefs[Keys.AUTO_SAVE] ?: true }
+
+    suspend fun setAutoSave(context: Context, enabled: Boolean) {
+        context.instantsDataStore.edit { prefs ->
+            prefs[Keys.AUTO_SAVE] = enabled
+        }
+    }
+
+    suspend fun saveDefaultGlass(context: Context, glass: GlassConfig) {
+        context.instantsDataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_GLASS_JSON] = json.encodeToString(glass)
+        }
+    }
+
+    suspend fun loadDefaultGlass(context: Context): GlassConfig {
+        val raw = context.instantsDataStore.data.first()[Keys.DEFAULT_GLASS_JSON]
+            ?: return GlassConfig()
+        return runCatching { json.decodeFromString<GlassConfig>(raw) }
+            .getOrDefault(GlassConfig())
+    }
+
+    fun decodeBundle(jsonText: String): Result<StudioExportBundle> = runCatching {
+        json.decodeFromString<StudioExportBundle>(jsonText)
+    }
+
+    fun encodeBundle(bundle: StudioExportBundle): String = json.encodeToString(bundle)
+
+    fun decodeWidgetConfig(jsonText: String): Result<WidgetConfig> = runCatching {
+        json.decodeFromString<WidgetConfig>(jsonText)
+    }
+}

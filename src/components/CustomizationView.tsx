@@ -174,7 +174,7 @@ export function CustomizationView({
           >
             {renderMode === 'compose'
               ? 'En mode Compose (Android 12+), le flou natif RenderEffect est disponible.'
-              : 'En mode Widget natif (Glance/RemoteViews), Android n’autorise pas le flou du fond d’écran tiers : le rendu repose sur la transparence ARGB et un reflet spéculaire.'}
+              : 'En mode Widget natif (AppWidgetProvider / RemoteViews), Android n’autorise pas le flou du fond d’écran tiers : le rendu repose sur GlassWidgetRenderer.kt (Canvas ARGB et reflet spéculaire).'}
           </p>
         </div>
 

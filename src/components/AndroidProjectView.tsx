@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, Download, FileCode, Search } from 'lucide-react';
-import { buildAndroidProjectFiles } from '../androidProject/generateProject';
+import {
+  buildAndroidProjectFiles,
+  buildStudioExportJson,
+  downloadStudioConfigJson,
+} from '../androidProject/generateProject';
 import type { AndroidProjectFile, Note, WidgetConfig } from '../types/instants';
 
 interface AndroidProjectViewProps {
@@ -20,6 +24,11 @@ const CATEGORIES: Array<'Tous' | AndroidProjectFile['category']> = [
   'Ressources XML',
 ];
 
+function categoryLabel(cat: 'Tous' | AndroidProjectFile['category']): string {
+  if (cat === 'Widgets Glance') return 'Widgets natifs';
+  return cat;
+}
+
 export function AndroidProjectView({
   notes,
   widgets,
@@ -33,9 +42,10 @@ export function AndroidProjectView({
   const [category, setCategory] = useState<'Tous' | AndroidProjectFile['category']>('Tous');
   const [search, setSearch] = useState('');
   const [selectedPath, setSelectedPath] = useState<string>(
-    'app/src/main/java/com/instantsnotes/app/widget/glass/LiquidGlassRenderer.kt'
+    'android/app/src/main/java/com/instantsnotes/app/widget/GlassWidgetRenderer.kt'
   );
   const [copied, setCopied] = useState(false);
+  const [copiedJson, setCopiedJson] = useState(false);
 
   const filteredFiles = files.filter((f) => {
     if (category !== 'Tous' && f.category !== category) return false;
@@ -56,6 +66,13 @@ export function AndroidProjectView({
     window.setTimeout(() => setCopied(false), 1800);
   };
 
+  const handleCopyJson = async () => {
+    const json = buildStudioExportJson(notes, widgets);
+    await navigator.clipboard.writeText(json);
+    setCopiedJson(true);
+    window.setTimeout(() => setCopiedJson(false), 1800);
+  };
+
   const handleDownloadSingle = () => {
     if (!activeFile) return;
     const name = activeFile.path.split('/').pop() || 'file.txt';
@@ -72,52 +89,81 @@ export function AndroidProjectView({
 
   return (
     <div className="space-y-8 animate-panel-in">
-      {/* Header + Honest APK build explanation */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      {/* Header aligned with Somnambule17/Instants workflow */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Projet Android Kotlin complet ({files.length} fichiers)
+            Projet Android natif intégré ({files.length} fichiers)
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            Ce navigateur ne dispose pas du SDK Android ni de Gradle pour générer un binaire APK
-            directement. En revanche, l’archive ZIP ci-dessous contient un vrai projet Android
-            Studio (Kotlin 2.0, Jetpack Compose, Glance 1.1.1, Room, DataStore) incluant un
-            workflow GitHub Actions prêt à compiler votre APK.
+            Même architecture que votre dépôt <strong>Somnambule17/Instants</strong> : dossier{' '}
+            <code className="font-mono text-xs">android/</code> à la racine, workflow{' '}
+            <code className="font-mono text-xs">.github/workflows/build-apk.yml</code> (API 35,
+            Gradle 8.9, miroir GCS), rendu Canvas <code className="font-mono text-xs">GlassWidgetRenderer.kt</code>,
+            5 <code className="font-mono text-xs">AppWidgetProvider</code> natifs, Room, DataStore
+            et synchronisation JSON directe.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onDownloadZip}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F5CE0] hover:bg-[#0D4EC2] dark:bg-[#4C8DFF] dark:text-[#0B1018] text-white text-sm font-semibold whitespace-nowrap shrink-0 self-start md:self-auto cursor-pointer"
-        >
-          <Download className="w-4 h-4" />
-          Télécharger le ZIP Android
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopyJson}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121926] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold whitespace-nowrap cursor-pointer"
+          >
+            {copiedJson ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                JSON copié
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                Copier JSON
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadStudioConfigJson(notes, widgets)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121926] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exporter JSON
+          </button>
+          <button
+            type="button"
+            onClick={onDownloadZip}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F5CE0] hover:bg-[#0D4EC2] dark:bg-[#4C8DFF] dark:text-[#0B1018] text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Télécharger le ZIP
+          </button>
+        </div>
       </div>
 
       {/* Build steps */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-6 border-y border-slate-200 dark:border-slate-800 py-6">
         <div className="space-y-2">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            01. Compiler en local avec Android Studio
+            01. Compiler automatiquement l’APK sur GitHub
           </h2>
           <ol className="text-sm text-slate-600 dark:text-slate-400 space-y-1.5 list-decimal list-inside leading-relaxed">
-            <li>Décompressez <code className="font-mono text-xs">InstantsNotes-Android-Kotlin.zip</code>.</li>
-            <li>Ouvrez le dossier dans Android Studio Ladybug (2024.2+) avec JDK 17.</li>
-            <li>Laissez Gradle synchroniser les dépendances (Room, Glance, Compose).</li>
-            <li>Lancez <strong>Build → Build APK(s)</strong> pour récupérer l’APK installable.</li>
+            <li>Poussez ce dépôt sur GitHub (bouton <strong>GitHub</strong> dans AI Studio).</li>
+            <li>Ouvrez l’onglet <strong>Actions</strong> sur votre dépôt GitHub.</li>
+            <li>Le workflow <strong>Build Android APK</strong> compile <code className="font-mono text-xs">app-debug.apk</code> automatiquement.</li>
+            <li>Téléchargez l’artefact <code className="font-mono text-xs">instants-notes-debug-apk</code> (ou créez un tag <code className="font-mono text-xs">v0.1.0</code> pour une Release).</li>
           </ol>
         </div>
         <div className="space-y-2">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            02. Compiler sans Android Studio (GitHub Actions)
+            02. Synchroniser le studio Web vers l’application Android
           </h2>
           <ol className="text-sm text-slate-600 dark:text-slate-400 space-y-1.5 list-decimal list-inside leading-relaxed">
-            <li>Importez le dossier extrait dans un dépôt GitHub.</li>
-            <li>Ouvrez l’onglet <strong>Actions</strong> et sélectionnez <strong>Compiler APK Instants Notes</strong>.</li>
-            <li>Le workflow <code className="font-mono text-xs">build-apk.yml</code> exécute <code className="font-mono text-xs">gradle :app:assembleDebug</code>.</li>
-            <li>Téléchargez l’artefact <code className="font-mono text-xs">instants-notes-debug-apk</code>.</li>
+            <li>Cliquez sur <strong>Copier JSON</strong> ou <strong>Exporter JSON</strong> ci-dessus.</li>
+            <li>Dans l’app Android, ouvrez <strong>Personnalisation</strong>.</li>
+            <li>Collez le JSON dans <strong>Importer instants_notes_config.json</strong>.</li>
+            <li>Toutes vos notes, listes et réglages Liquid Glass s’actualisent immédiatement.</li>
           </ol>
         </div>
       </section>
@@ -125,42 +171,42 @@ export function AndroidProjectView({
       {/* Honest Android Liquid Glass capability matrix */}
       <section className="space-y-3">
         <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-          Réalité technique Liquid Glass sur Android
+          Architecture alignée sur Somnambule17/Instants
         </h2>
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121926]">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
-                <th className="py-3 px-4">Effet demandé</th>
-                <th className="py-3 px-4">Application Compose</th>
-                <th className="py-3 px-4">Widget natif (Glance / RemoteViews)</th>
+                <th className="py-3 px-4">Couche</th>
+                <th className="py-3 px-4">Somnambule17/Instants</th>
+                <th className="py-3 px-4">Instants Notes</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
               <tr>
-                <td className="py-3 px-4 font-medium">Transparence 0–100 %</td>
-                <td className="py-3 px-4">Oui (canal alpha natif)</td>
-                <td className="py-3 px-4">Oui (alpha réel dans le bitmap ARGB)</td>
+                <td className="py-3 px-4 font-medium">Structure dépôt &amp; CI</td>
+                <td className="py-3 px-4"><code className="font-mono text-xs">android/</code> + <code className="font-mono text-xs">ubuntu-24.04</code> / Gradle 8.9 / miroir GCS</td>
+                <td className="py-3 px-4">Identique</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-medium">Flou temps réel du fond d’écran</td>
-                <td className="py-3 px-4">Oui sur Android 12+ (RenderEffect)</td>
-                <td className="py-3 px-4">Non autorisé par Android pour les widgets tiers (remplacé par un reflet spéculaire doux)</td>
+                <td className="py-3 px-4 font-medium">Rendu Liquid Glass</td>
+                <td className="py-3 px-4"><code className="font-mono text-xs">GlassWidgetRenderer.kt</code> (Canvas ARGB)</td>
+                <td className="py-3 px-4">Identique (transparence, reflet spéculaire, bordure lumineuse, ombre)</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-medium">Bordure lumineuse &amp; arrondis</td>
-                <td className="py-3 px-4">Oui (Brush.linearGradient)</td>
-                <td className="py-3 px-4">Oui (LinearGradient + drawRoundRect haute densité)</td>
+                <td className="py-3 px-4 font-medium">Widgets Android</td>
+                <td className="py-3 px-4"><code className="font-mono text-xs">AppWidgetProvider</code> + <code className="font-mono text-xs">RemoteViews</code></td>
+                <td className="py-3 px-4">5 providers indépendants redimensionnables (<code className="font-mono text-xs">1×1</code> à <code className="font-mono text-xs">4×4</code>)</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-medium">Cases à cocher interactives</td>
-                <td className="py-3 px-4">Oui (Checkbox Compose + Room Flow)</td>
-                <td className="py-3 px-4">Oui sans ouvrir l’app (ActionCallback Glance)</td>
+                <td className="py-3 px-4 font-medium">Popup rapide</td>
+                <td className="py-3 px-4"><code className="font-mono text-xs">DayDetailActivity</code> (<code className="font-mono text-xs">Theme.*.Popup</code>)</td>
+                <td className="py-3 px-4"><code className="font-mono text-xs">QuickNoteActivity</code> (édition directe + cases à cocher)</td>
               </tr>
               <tr>
-                <td className="py-3 px-4 font-medium">Édition directe</td>
-                <td className="py-3 px-4">Oui (éditeur complet)</td>
-                <td className="py-3 px-4">Oui via dialogue transparent QuickEditActivity</td>
+                <td className="py-3 px-4 font-medium">Stockage &amp; Sync Web</td>
+                <td className="py-3 px-4"><code className="font-mono text-xs">ConfigStore.kt</code> + <code className="font-mono text-xs">kotlinx.serialization</code></td>
+                <td className="py-3 px-4"><code className="font-mono text-xs">ConfigStore.kt</code> (DataStore + JSON) + Room (<code className="font-mono text-xs">NoteDatabase.kt</code>)</td>
               </tr>
             </tbody>
           </table>
@@ -182,7 +228,7 @@ export function AndroidProjectView({
                     : 'bg-slate-200/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                {cat}
+                {categoryLabel(cat)}
               </button>
             ))}
           </div>
@@ -200,7 +246,6 @@ export function AndroidProjectView({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#121926]">
-          {/* Sidebar list */}
           <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 max-h-[520px] overflow-y-auto code-scroll divide-y divide-slate-100 dark:divide-slate-800/70">
             {filteredFiles.map((file) => {
               const fileName = file.path.split('/').pop();
@@ -230,7 +275,6 @@ export function AndroidProjectView({
             })}
           </div>
 
-          {/* Code pane */}
           <div className="lg:col-span-8 flex flex-col bg-[#0D131F] text-slate-100">
             {activeFile && (
               <>

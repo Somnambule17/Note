@@ -78,15 +78,16 @@ export function HomeView({
         <div className="lg:col-span-5 flex flex-col justify-between gap-6 py-2">
           <div className="space-y-4">
             <p className="text-sm font-medium text-[#0F5CE0] dark:text-[#4C8DFF]">
-              Projet Android Kotlin · Jetpack Compose &amp; Glance
+              Base Android Kotlin · même architecture que Somnambule17/Instants
             </p>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-[1.12] [text-wrap:balance]">
               Vos notes en verre liquide sur l’écran d’accueil Android
             </h1>
             <p className="text-[15px] leading-relaxed text-slate-600 dark:text-slate-300 max-w-[54ch]">
-              Un APK ne pouvant pas être compilé directement dans le navigateur, ce studio vous
-              permet de configurer vos notes, vos listes interactives et vos 5 formats de widgets
-              Liquid Glass, puis de télécharger le projet Android Studio complet prêt à compiler.
+              Le projet natif <code className="font-mono text-xs">android/</code> et le workflow{' '}
+              <code className="font-mono text-xs">build-apk.yml</code> sont directement intégrés
+              à ce dépôt : poussez sur GitHub pour compiler l’APK automatiquement, puis synchronisez
+              vos notes et réglages Liquid Glass en JSON.
             </p>
           </div>
 

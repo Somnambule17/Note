@@ -1,0 +1,708 @@
+package com.instantsnotes.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.instantsnotes.app.data.ConfigStore
+import com.instantsnotes.app.data.NoteEntity
+import com.instantsnotes.app.data.NoteWithItems
+import com.instantsnotes.app.data.NotesRepository
+import com.instantsnotes.app.data.WidgetConfigEntity
+import com.instantsnotes.app.model.AppThemeMode
+import com.instantsnotes.app.model.ContentMode
+import com.instantsnotes.app.model.GlassStyle
+import com.instantsnotes.app.widget.GlassWidgetRenderer
+import com.instantsnotes.app.widget.NotesWidgetActions
+import kotlinx.coroutines.launch
+
+private val LightPalette = lightColorScheme(
+    primary = Color(0xFF0F5CE0),
+    onPrimary = Color.White,
+    background = Color(0xFFF5F7FA),
+    onBackground = Color(0xFF0F172A),
+    surface = Color.White,
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFEAF0F7),
+    onSurfaceVariant = Color(0xFF475569)
+)
+
+private val DarkPalette = darkColorScheme(
+    primary = Color(0xFF4C8DFF),
+    onPrimary = Color(0xFF0B1018),
+    background = Color(0xFF0B1018),
+    onBackground = Color(0xFFE6EDF7),
+    surface = Color(0xFF121926),
+    onSurface = Color(0xFFE6EDF7),
+    surfaceVariant = Color(0xFF1D273A),
+    onSurfaceVariant = Color(0xFF94A3B8)
+)
+
+@Composable
+fun InstantsNotesTheme(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    content: @Composable () -> Unit
+) {
+    val isDark = when (themeMode) {
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    MaterialTheme(
+        colorScheme = if (isDark) DarkPalette else LightPalette,
+        content = content
+    )
+}
+
+private enum class AppSection(val label: String, val icon: ImageVector) {
+    HOME("Accueil", Icons.Default.Home),
+    EDITOR("Éditeur", Icons.Default.Create),
+    WIDGETS("Mes widgets", Icons.Default.List),
+    CUSTOMIZE("Personnalisation", Icons.Default.Build)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val repository = NotesRepository(this)
+        val initialNoteId = intent.getStringExtra(NotesWidgetActions.EXTRA_NOTE_ID)
+        val initialWidgetId =
+            intent.getIntExtra(NotesWidgetActions.EXTRA_WIDGET_ID, -1).takeIf { it != -1 }
+
+        setContent {
+            val themeMode by ConfigStore.observeThemeMode(this)
+                .collectAsState(initial = AppThemeMode.SYSTEM)
+            InstantsNotesTheme(themeMode = themeMode) {
+                InstantsNotesRoot(
+                    repository = repository,
+                    initialNoteId = initialNoteId,
+                    initialWidgetId = initialWidgetId
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstantsNotesRoot(
+    repository: NotesRepository,
+    initialNoteId: String?,
+    initialWidgetId: Int?
+) {
+    val notes by repository.notes.collectAsState(initial = emptyList())
+    val widgets by repository.widgets.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+
+    var section by remember {
+        mutableStateOf(
+            when {
+                initialNoteId != null -> AppSection.EDITOR
+                initialWidgetId != null -> AppSection.CUSTOMIZE
+                else -> AppSection.HOME
+            }
+        )
+    }
+    var selectedNoteId by remember { mutableStateOf(initialNoteId) }
+    var selectedWidgetId by remember { mutableStateOf(initialWidgetId) }
+
+    LaunchedEffect(Unit) {
+        repository.ensureSeeded()
+    }
+
+    LaunchedEffect(notes) {
+        if (selectedNoteId == null && notes.isNotEmpty()) {
+            selectedNoteId = notes.first().note.id
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                AppSection.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = section == tab,
+                        onClick = { section = tab },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label) }
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            when (section) {
+                AppSection.HOME -> HomeTab(
+                    notes = notes,
+                    widgets = widgets,
+                    onOpenNote = { id ->
+                        selectedNoteId = id
+                        section = AppSection.EDITOR
+                    },
+                    onCreateNote = { mode ->
+                        scope.launch {
+                            val created = repository.createNote("", "", mode)
+                            selectedNoteId = created.id
+                            section = AppSection.EDITOR
+                        }
+                    },
+                    onDeleteNote = { id ->
+                        scope.launch { repository.deleteNote(id) }
+                    }
+                )
+
+                AppSection.EDITOR -> EditorTab(
+                    noteWithItems = notes.find { it.note.id == selectedNoteId },
+                    onSaveNote = { entity -> scope.launch { repository.saveNote(entity) } },
+                    onAddTask = { noteId, text, order ->
+                        scope.launch { repository.addChecklistItem(noteId, text, order) }
+                    },
+                    onToggleTask = { noteId, itemId ->
+                        scope.launch { repository.toggleChecklistItem(noteId, itemId) }
+                    },
+                    onDeleteTask = { noteId, itemId ->
+                        scope.launch { repository.deleteChecklistItem(noteId, itemId) }
+                    }
+                )
+
+                AppSection.WIDGETS -> WidgetsTab(
+                    widgets = widgets,
+                    notes = notes,
+                    onCustomize = { widgetId ->
+                        selectedWidgetId = widgetId
+                        section = AppSection.CUSTOMIZE
+                    },
+                    onOpenNote = { noteId ->
+                        selectedNoteId = noteId
+                        section = AppSection.EDITOR
+                    }
+                )
+
+                AppSection.CUSTOMIZE -> WidgetCustomizerScreen(
+                    widgets = widgets,
+                    notes = notes,
+                    selectedWidgetId = selectedWidgetId ?: widgets.firstOrNull()?.appWidgetId,
+                    onSelectWidget = { selectedWidgetId = it },
+                    onSaveWidgetConfig = { updated ->
+                        scope.launch { repository.saveWidgetConfig(updated) }
+                    },
+                    onImportJson = { raw -> repository.importBundleJson(raw) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTab(
+    notes: List<NoteWithItems>,
+    widgets: List<WidgetConfigEntity>,
+    onOpenNote: (String) -> Unit,
+    onCreateNote: (ContentMode) -> Unit,
+    onDeleteNote: (String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = notes.filter { entry ->
+        query.isBlank() ||
+            entry.note.title.contains(query, ignoreCase = true) ||
+            entry.note.content.contains(query, ignoreCase = true)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Instants Notes", style = MaterialTheme.typography.headlineMedium)
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Rechercher une note ou une liste") }
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onCreateNote(ContentMode.NOTE) }) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Text("  Note")
+            }
+            OutlinedButton(onClick = { onCreateNote(ContentMode.LIST) }) {
+                Text("Nouvelle liste")
+            }
+        }
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(filtered, key = { it.note.id }) { entry ->
+                val linked = widgets.count { it.noteId == entry.note.id }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenNote(entry.note.id) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(entry.note.title, style = MaterialTheme.typography.titleMedium)
+                            val subtitle = if (entry.note.mode == ContentMode.LIST) {
+                                "${entry.remainingCount} tâche(s) restante(s) · $linked widget(s)"
+                            } else {
+                                entry.note.content.ifBlank { "Note vide" }
+                            }
+                            Text(
+                                text = subtitle,
+                                maxLines = 2,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onDeleteNote(entry.note.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Supprimer")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorTab(
+    noteWithItems: NoteWithItems?,
+    onSaveNote: (NoteEntity) -> Unit,
+    onAddTask: (String, String, Int) -> Unit,
+    onToggleTask: (String, String) -> Unit,
+    onDeleteTask: (String, String) -> Unit
+) {
+    if (noteWithItems == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Sélectionnez ou créez une note depuis l'Accueil.")
+        }
+        return
+    }
+
+    val note = noteWithItems.note
+    var title by remember(note.id) { mutableStateOf(note.title) }
+    var content by remember(note.id) { mutableStateOf(note.content) }
+    var newTask by remember(note.id) { mutableStateOf("") }
+
+    LaunchedEffect(note.title, note.content) {
+        title = note.title
+        content = note.content
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = note.mode == ContentMode.NOTE,
+                onClick = { onSaveNote(note.copy(title = title, content = content, mode = ContentMode.NOTE)) },
+                label = { Text("Note") }
+            )
+            FilterChip(
+                selected = note.mode == ContentMode.LIST,
+                onClick = { onSaveNote(note.copy(title = title, content = content, mode = ContentMode.LIST)) },
+                label = { Text("Liste (${noteWithItems.remainingCount})") }
+            )
+        }
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = {
+                title = it
+                onSaveNote(note.copy(title = it, content = content))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Titre") }
+        )
+
+        if (note.mode == ContentMode.NOTE) {
+            OutlinedTextField(
+                value = content,
+                onValueChange = {
+                    content = it
+                    onSaveNote(note.copy(title = title, content = it))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                label = { Text("Texte libre (sauvegarde automatique)") }
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = newTask,
+                    onValueChange = { newTask = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text("Ajouter une tâche") }
+                )
+                Button(onClick = {
+                    onAddTask(note.id, newTask, noteWithItems.items.size)
+                    newTask = ""
+                }) {
+                    Text("Ajouter")
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(noteWithItems.sortedItems, key = { it.id }) { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = item.isDone,
+                            onCheckedChange = { onToggleTask(note.id, item.id) }
+                        )
+                        Text(
+                            text = item.text,
+                            modifier = Modifier.weight(1f),
+                            textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
+                        )
+                        TextButton(onClick = { onDeleteTask(note.id, item.id) }) {
+                            Text("Retirer")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetsTab(
+    widgets: List<WidgetConfigEntity>,
+    notes: List<NoteWithItems>,
+    onCustomize: (Int) -> Unit,
+    onOpenNote: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Mes widgets", style = MaterialTheme.typography.headlineMedium)
+
+        if (widgets.isEmpty()) {
+            Text(
+                text = "Ajoutez un widget Instants Notes (1×1, 2×1, 2×2, 4×2 ou 4×4) depuis l'écran d'accueil Android.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return
+        }
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(widgets, key = { it.appWidgetId }) { w ->
+                val note = notes.find { it.note.id == w.noteId }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(w.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Format ${w.format.label} · ${w.contentMode.name} · ID #${w.appWidgetId}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onCustomize(w.appWidgetId) }) {
+                                Text("Personnaliser")
+                            }
+                            if (note != null) {
+                                OutlinedButton(onClick = { onOpenNote(note.note.id) }) {
+                                    Text("Éditer la note")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WidgetCustomizerScreen(
+    widgets: List<WidgetConfigEntity>,
+    notes: List<NoteWithItems>,
+    selectedWidgetId: Int?,
+    onSelectWidget: (Int) -> Unit,
+    onSaveWidgetConfig: (WidgetConfigEntity) -> Unit,
+    onImportJson: (suspend (String) -> Result<Int>)?
+) {
+    val active = widgets.find { it.appWidgetId == selectedWidgetId } ?: widgets.firstOrNull()
+    val scope = rememberCoroutineScope()
+    var jsonInput by remember { mutableStateOf("") }
+    var importFeedback by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Personnalisation Liquid Glass", style = MaterialTheme.typography.headlineSmall)
+
+        if (active != null) {
+            var draft by remember(active.appWidgetId) { mutableStateOf(active) }
+            val glass = draft.toModel().glass
+            val bgColor = Color(GlassWidgetRenderer.resolveBaseColor(glass))
+            val fgColor = Color(
+                GlassWidgetRenderer.parseHexColor(glass.textColorHex, android.graphics.Color.WHITE)
+            )
+            val alpha = (1f - glass.transparency / 100f).coerceIn(0.08f, 1f)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(142.dp)
+                    .shadow(
+                        (glass.shadowElevation / 6f).dp,
+                        RoundedCornerShape(glass.cornerRadiusDp.dp)
+                    )
+                    .clip(RoundedCornerShape(glass.cornerRadiusDp.dp))
+                    .background(bgColor.copy(alpha = alpha))
+                    .then(
+                        if (glass.luminousBorder) {
+                            Modifier.border(
+                                1.dp,
+                                Color.White.copy(
+                                    alpha = (glass.borderIntensity / 100f).coerceIn(0.1f, 0.9f)
+                                ),
+                                RoundedCornerShape(glass.cornerRadiusDp.dp)
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = notes.find { it.note.id == draft.noteId }?.note?.title ?: draft.name,
+                        color = fgColor,
+                        fontSize = glass.textSizeSp.sp
+                    )
+                    Text(
+                        text = "Transparence ${draft.transparency}% · Flou ${draft.blur}% · Rayon ${draft.cornerRadiusDp}dp",
+                        color = fgColor.copy(alpha = 0.78f),
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassStyle.entries.forEach { style ->
+                    FilterChip(
+                        selected = draft.glassStyle == style,
+                        onClick = { draft = draft.copy(glassStyle = style) },
+                        label = {
+                            Text(
+                                when (style) {
+                                    GlassStyle.LIGHT -> "Clair"
+                                    GlassStyle.DARK -> "Sombre"
+                                    GlassStyle.TINTED -> "Teinté"
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+
+            GlassSliderRow("Transparence", draft.transparency, 0f..100f, "%") {
+                draft = draft.copy(transparency = it)
+            }
+            GlassSliderRow("Flou / reflet spéculaire", draft.blur, 0f..100f, "%") {
+                draft = draft.copy(blur = it)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Bordure lumineuse")
+                Switch(
+                    checked = draft.luminousBorder,
+                    onCheckedChange = { draft = draft.copy(luminousBorder = it) }
+                )
+            }
+            GlassSliderRow("Intensité bordure", draft.borderIntensity, 0f..100f, "%") {
+                draft = draft.copy(borderIntensity = it)
+            }
+            GlassSliderRow("Arrondis", draft.cornerRadiusDp, 0f..32f, "dp") {
+                draft = draft.copy(cornerRadiusDp = it)
+            }
+            GlassSliderRow("Ombre portée", draft.shadowElevation, 0f..100f, "%") {
+                draft = draft.copy(shadowElevation = it)
+            }
+            GlassSliderRow("Taille du texte", draft.textSizeSp, 10f..22f, "sp") {
+                draft = draft.copy(textSizeSp = it)
+            }
+
+            Button(
+                onClick = { onSaveWidgetConfig(draft) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Valider et mettre à jour le widget")
+            }
+        } else {
+            Text(
+                text = "Placez un widget sur l'écran d'accueil pour ajuster ses paramètres individuels.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Import JSON depuis le studio web (même workflow que Somnambule17/Instants)
+        if (onImportJson != null) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Importer instants_notes_config.json",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    OutlinedTextField(
+                        value = jsonInput,
+                        onValueChange = { jsonInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 6,
+                        label = { Text("Collez le JSON exporté depuis le studio web") }
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val res = onImportJson(jsonInput)
+                                importFeedback = res.fold(
+                                    onSuccess = { count -> "$count note(s) importée(s) et widgets actualisés." },
+                                    onFailure = { err -> "Erreur JSON : ${err.message}" }
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Importer la configuration JSON")
+                    }
+                    importFeedback?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassSliderRow(
+    label: String,
+    value: Int,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String,
+    onChange: (Int) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text("$value $unit", style = MaterialTheme.typography.bodySmall)
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.toInt()) },
+            valueRange = range
+        )
+    }
+}

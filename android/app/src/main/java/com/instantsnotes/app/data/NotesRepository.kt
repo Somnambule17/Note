@@ -1,0 +1,162 @@
+package com.instantsnotes.app.data
+
+import android.content.Context
+import com.instantsnotes.app.model.ChecklistItemRecord
+import com.instantsnotes.app.model.ContentMode
+import com.instantsnotes.app.model.NoteRecord
+import com.instantsnotes.app.model.StudioExportBundle
+import com.instantsnotes.app.model.WidgetConfig
+import com.instantsnotes.app.widget.NotesWidgetUpdater
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+class NotesRepository(
+    private val context: Context,
+    private val database: NoteDatabase = NoteDatabase.getInstance(context)
+) {
+    private val noteDao = database.noteDao()
+    private val widgetDao = database.widgetConfigDao()
+
+    val notes: Flow<List<NoteWithItems>> = noteDao.observeAllNotes()
+    val widgets: Flow<List<WidgetConfigEntity>> = widgetDao.observeAllWidgets()
+
+    suspend fun ensureSeeded() {
+        database.seedIfEmpty()
+    }
+
+    suspend fun getAllNotesSnapshot(): List<NoteWithItems> = noteDao.getAllNotesSnapshot()
+
+    suspend fun getNoteWithItems(noteId: String): NoteWithItems? =
+        noteDao.getNoteWithItems(noteId)
+
+    suspend fun saveNote(note: NoteEntity) {
+        val updated = note.copy(updatedAt = System.currentTimeMillis())
+        noteDao.upsertNote(updated)
+        NotesWidgetUpdater.updateForNote(context, updated.id)
+    }
+
+    suspend fun createNote(
+        title: String,
+        content: String,
+        mode: ContentMode
+    ): NoteEntity {
+        val entity = NoteEntity(
+            id = "note-${UUID.randomUUID()}",
+            title = title.ifBlank { if (mode == ContentMode.LIST) "Nouvelle liste" else "Nouvelle note" },
+            content = content,
+            mode = mode
+        )
+        noteDao.upsertNote(entity)
+        return entity
+    }
+
+    suspend fun deleteNote(noteId: String) {
+        val impacted = widgetDao.getWidgetsForNote(noteId)
+        noteDao.deleteNoteById(noteId)
+        impacted.forEach { NotesWidgetUpdater.updateWidget(context, it.appWidgetId) }
+    }
+
+    suspend fun addChecklistItem(noteId: String, text: String, sortOrder: Int) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        noteDao.upsertChecklistItem(
+            ChecklistItemEntity(
+                id = "t-${UUID.randomUUID()}",
+                noteId = noteId,
+                text = clean,
+                isDone = false,
+                sortOrder = sortOrder
+            )
+        )
+        noteDao.touchNote(noteId)
+        NotesWidgetUpdater.updateForNote(context, noteId)
+    }
+
+    suspend fun toggleChecklistItem(noteId: String, itemId: String) {
+        noteDao.toggleChecklistItem(itemId)
+        noteDao.touchNote(noteId)
+        NotesWidgetUpdater.updateForNote(context, noteId)
+    }
+
+    suspend fun deleteChecklistItem(noteId: String, itemId: String) {
+        noteDao.deleteChecklistItem(itemId)
+        noteDao.touchNote(noteId)
+        NotesWidgetUpdater.updateForNote(context, noteId)
+    }
+
+    suspend fun saveWidgetConfig(config: WidgetConfigEntity) {
+        widgetDao.upsertWidgetConfig(config.copy(updatedAt = System.currentTimeMillis()))
+        NotesWidgetUpdater.updateWidget(context, config.appWidgetId)
+    }
+
+    suspend fun getWidgetConfig(appWidgetId: Int): WidgetConfigEntity? =
+        widgetDao.getWidgetConfig(appWidgetId)
+
+    suspend fun deleteWidgetConfig(appWidgetId: Int) {
+        widgetDao.deleteWidgetConfig(appWidgetId)
+    }
+
+    suspend fun exportBundleJson(): String {
+        val allNotes = noteDao.getAllNotesSnapshot().map { nwi ->
+            NoteRecord(
+                id = nwi.note.id,
+                title = nwi.note.title,
+                content = nwi.note.content,
+                mode = nwi.note.mode,
+                items = nwi.sortedItems.map { item ->
+                    ChecklistItemRecord(
+                        id = item.id,
+                        text = item.text,
+                        isDone = item.isDone,
+                        sortOrder = item.sortOrder
+                    )
+                },
+                isPinned = nwi.note.isPinned,
+                createdAt = nwi.note.createdAt,
+                updatedAt = nwi.note.updatedAt
+            )
+        }
+        val allWidgets = widgetDao.getAllWidgetsSnapshot().map { it.toModel() }
+        return ConfigStore.encodeBundle(StudioExportBundle(notes = allNotes, widgets = allWidgets))
+    }
+
+    suspend fun importBundleJson(jsonText: String): Result<Int> {
+        val decoded = ConfigStore.decodeBundle(jsonText)
+        return decoded.map { bundle ->
+            var importedCount = 0
+            bundle.notes.forEach { n ->
+                noteDao.upsertNote(
+                    NoteEntity(
+                        id = n.id,
+                        title = n.title,
+                        content = n.content,
+                        mode = n.mode,
+                        isPinned = n.isPinned,
+                        createdAt = n.createdAt,
+                        updatedAt = n.updatedAt
+                    )
+                )
+                if (n.items.isNotEmpty()) {
+                    noteDao.upsertChecklistItems(
+                        n.items.mapIndexed { idx, item ->
+                            ChecklistItemEntity(
+                                id = item.id,
+                                noteId = n.id,
+                                text = item.text,
+                                isDone = item.isDone,
+                                sortOrder = idx
+                            )
+                        }
+                    )
+                }
+                importedCount++
+            }
+            // Applique aussi le premier préréglage de verre importé comme style par défaut
+            bundle.widgets.firstOrNull()?.let { first ->
+                ConfigStore.saveDefaultGlass(context, first.glass)
+            }
+            NotesWidgetUpdater.updateAll(context)
+            importedCount
+        }
+    }
+}

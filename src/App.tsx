@@ -458,7 +458,7 @@ export default function App() {
       <footer className="hidden md:block border-t border-slate-200 dark:border-slate-800 py-5">
         <div className="max-w-7xl mx-auto px-6 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <span>Instants Notes — Stockage 100 % local · Sans compte · Sans publicité</span>
-          <span>Kotlin · Jetpack Compose · Glance AppWidget · Room · DataStore</span>
+          <span>Kotlin · Compose · AppWidgetProvider Canvas · Room · DataStore</span>
         </div>
       </footer>
 

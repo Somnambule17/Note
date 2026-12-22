@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Instants Notes</string>
+    <string name="widget_name_1x1">Instants Notes — 1 × 1</string>
+    <string name="widget_name_2x1">Instants Notes — 2 × 1</string>
+    <string name="widget_name_2x2">Instants Notes — 2 × 2</string>
+    <string name="widget_name_4x2">Instants Notes — 4 × 2</string>
+    <string name="widget_name_4x4">Instants Notes — 4 × 4</string>
+    <string name="widget_description">Widget notes et listes entièrement personnalisable avec effets Liquid Glass et cases à cocher interactives.</string>
+</resources>

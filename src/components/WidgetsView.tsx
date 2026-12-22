@@ -89,7 +89,7 @@ export function WidgetsView({
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            Glance / RemoteViews
+            RemoteViews / Canvas
           </button>
         </div>
       </div>
@@ -123,7 +123,7 @@ export function WidgetsView({
           >
             {renderMode === 'compose'
               ? 'Rendu aperçu Compose (flou temps réel actif sur Android 12+)'
-              : 'Rendu natif Glance / RemoteViews (transparence ARGB + reflet spéculaire sans flou du fond tiers)'}
+              : 'Rendu natif AppWidgetProvider / RemoteViews (Canvas ARGB + reflet spéculaire sans flou du fond tiers)'}
           </p>
           <div className="flex items-center gap-2">
             {wallpapers.map((wp) => (
