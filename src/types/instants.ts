@@ -1,10 +1,10 @@
 export type WidgetFormat = '1x1' | '2x1' | '2x2' | '4x2' | '4x4';
 
-export type WidgetContentMode = 'NOTE' | 'LIST';
+export type WidgetContentMode = 'NOTE' | 'LIST' | 'DRAWING';
 
 export type GlassStyle = 'LIGHT' | 'DARK' | 'TINTED';
 
-export type AppTab = 'accueil' | 'editeur' | 'widgets' | 'personnalisation' | 'projet';
+export type AppTab = 'atelier' | 'accueil' | 'editeur' | 'widgets' | 'personnalisation' | 'projet';
 
 export interface ChecklistItem {
   id: string;
@@ -19,6 +19,7 @@ export interface Note {
   content: string;
   mode: WidgetContentMode;
   items: ChecklistItem[];
+  drawingDataUrl?: string;
   isPinned: boolean;
   createdAt: number;
   updatedAt: number;
@@ -27,10 +28,21 @@ export interface Note {
 export interface GlassSettings {
   transparency: number; // 0 to 100 (0 = opaque, 100 = totalement transparent)
   blur: number; // 0 to 100
+  blurSaturation?: number; // 100 to 220 (%)
   glassStyle: GlassStyle;
+  colorMode?: 'SOLID' | 'GRADIENT';
   glassTintHex: string;
+  glassTintEndHex?: string;
+  gradientAngle?: number; // 0 to 360 deg
   luminousBorder: boolean;
   borderIntensity: number; // 0 to 100
+  borderWidthDp?: number; // 0.5 to 3.0
+  iridescent?: boolean;
+  iridescentIntensity?: number; // 0 to 100
+  reflectionEnabled?: boolean;
+  reflectionIntensity?: number; // 0 to 100
+  grainEnabled?: boolean;
+  grainIntensity?: number; // 0 to 100
   cornerRadiusDp: number; // 0 to 32
   shadowElevation: number; // 0 to 100
   textColorHex: string;

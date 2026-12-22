@@ -1,7 +1,11 @@
-import { Check, Pencil } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Maximize2, Pencil } from 'lucide-react';
 import type { Note, WidgetConfig } from '../types/instants';
 import {
   buildGlassSurfaceStyle,
+  buildGrainOverlayStyle,
+  buildIridescentOverlayStyle,
+  buildSheenOverlayStyle,
   countRemainingTasks,
   hexToRgba,
 } from '../utils/glass';
@@ -12,28 +16,81 @@ interface LiquidGlassWidgetCardProps {
   renderMode: 'compose' | 'remoteviews';
   interactive?: boolean;
   className?: string;
+  noteIndex?: number;
+  noteCount?: number;
+  onSwitchNote?: (direction: 'prev' | 'next') => void;
   onToggleTask?: (noteId: string, itemId: string) => void;
   onOpenEditor?: (noteId: string) => void;
+  onOpenPopup?: (noteId: string | null, widgetId: number) => void;
   onSelectWidget?: (widgetId: number) => void;
 }
 
-export function LiquidGlassWidgetCard({
+const NAV_HIDE_DELAY_MS = 1000;
+
+export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
   widget,
   note,
   renderMode,
   interactive = true,
   className = '',
+  noteIndex = 0,
+  noteCount = 0,
+  onSwitchNote,
   onToggleTask,
   onOpenEditor,
+  onOpenPopup,
   onSelectWidget,
 }: LiquidGlassWidgetCardProps) {
-  const surfaceStyle = buildGlassSurfaceStyle(widget.glass, renderMode);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didSwipeRef = useRef(false);
+  const hideTimerRef = useRef<number | null>(null);
+  const [navVisible, setNavVisible] = useState(false);
+
+  const canSwitch = Boolean(interactive && onSwitchNote && noteCount > 1);
+
+  const revealControls = useCallback(() => {
+    if (!canSwitch) return;
+    setNavVisible(true);
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+    }
+    hideTimerRef.current = window.setTimeout(() => {
+      setNavVisible(false);
+      hideTimerRef.current = null;
+    }, NAV_HIDE_DELAY_MS);
+  }, [canSwitch]);
+
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+    };
+  }, []);
+
+  const surfaceStyle = useMemo(
+    () => ({
+      ...buildGlassSurfaceStyle(widget.glass, renderMode),
+      contain: 'layout paint' as const,
+    }),
+    [widget.glass, renderMode]
+  );
+  const sheenStyle = useMemo(() => buildSheenOverlayStyle(widget.glass), [widget.glass]);
+  const iridescentStyle = useMemo(() => buildIridescentOverlayStyle(widget.glass), [widget.glass]);
+  const grainStyle = useMemo(() => buildGrainOverlayStyle(widget.glass), [widget.glass]);
   const textColor = widget.glass.textColorHex;
   const mutedColor = hexToRgba(textColor, 0.72);
   const subtleLineColor = hexToRgba(textColor, 0.16);
+  const navPillBg =
+    widget.glass.glassStyle === 'LIGHT'
+      ? 'rgba(255, 255, 255, 0.72)'
+      : 'rgba(10, 15, 26, 0.52)';
   const baseFontPx = widget.glass.textSizeSp;
-  const items = note ? [...note.items].sort((a, b) => a.sortOrder - b.sortOrder) : [];
-  const remaining = countRemainingTasks(items);
+  const items = useMemo(
+    () => (note ? [...note.items].sort((a, b) => a.sortOrder - b.sortOrder) : []),
+    [note]
+  );
+  const remaining = useMemo(() => countRemainingTasks(items), [items]);
 
   const isLightText =
     widget.glass.glassStyle === 'DARK' || widget.glass.glassStyle === 'TINTED';
@@ -61,50 +118,159 @@ export function LiquidGlassWidgetCard({
           ? 'line-clamp-4'
           : 'line-clamp-10';
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canSwitch) return;
+    revealControls();
+    dragStartRef.current = { x: e.clientX, y: e.clientY };
+    didSwipeRef.current = false;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStartRef.current || !canSwitch || !onSwitchNote) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    const dy = e.clientY - dragStartRef.current.y;
+    dragStartRef.current = null;
+    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      didSwipeRef.current = true;
+      revealControls();
+      onSwitchNote(dx < 0 ? 'next' : 'prev');
+    }
+  };
+
+  const handlePointerCancel = () => {
+    dragStartRef.current = null;
+  };
+
   const handleCardClick = () => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    revealControls();
     if (onSelectWidget) {
       onSelectWidget(widget.id);
     }
+    if (onOpenPopup) {
+      onOpenPopup(note?.id ?? null, widget.id);
+    }
   };
+
+  const isClickable = Boolean(onSelectWidget || onOpenPopup);
 
   // Format 1 × 1
   if (widget.format === '1x1') {
     return (
       <div
-        role={onSelectWidget ? 'button' : undefined}
-        tabIndex={onSelectWidget ? 0 : undefined}
+        role={isClickable ? 'button' : undefined}
+        tabIndex={isClickable ? 0 : undefined}
         onClick={handleCardClick}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onPointerMove={revealControls}
         onKeyDown={(e) => {
-          if (onSelectWidget && (e.key === 'Enter' || e.key === ' ')) {
+          if (isClickable && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
-            onSelectWidget(widget.id);
+            handleCardClick();
           }
         }}
-        style={surfaceStyle}
-        className={`relative flex flex-col items-center justify-center p-3 text-center select-none overflow-hidden transition-transform duration-150 ${onSelectWidget ? 'cursor-pointer hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500' : ''} ${className}`}
+        style={{ ...surfaceStyle, touchAction: canSwitch ? 'pan-y' : undefined }}
+        className={`relative flex flex-col items-center justify-center p-3 text-center select-none overflow-hidden transition-transform duration-150 ${isClickable ? 'cursor-pointer hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500' : ''} ${className}`}
       >
-        {widget.contentMode === 'LIST' ? (
-          <>
+        <span className="absolute inset-0" style={iridescentStyle} aria-hidden="true" />
+        <span className="absolute inset-0" style={sheenStyle} aria-hidden="true" />
+        <span className="absolute inset-0" style={grainStyle} aria-hidden="true" />
+
+        <div
+          key={note?.id ?? widget.id}
+          className="relative z-10 flex flex-col items-center justify-center animate-note-switch min-h-0 w-full h-full"
+        >
+          {widget.contentMode === 'DRAWING' ? (
+            note?.drawingDataUrl ? (
+              <img
+                src={note.drawingDataUrl}
+                alt={note.title || 'Dessin'}
+                className="w-full h-full object-contain pointer-events-none"
+                draggable={false}
+              />
+            ) : (
+              <span
+                className="font-display font-medium leading-snug text-[11px]"
+                style={{ color: mutedColor }}
+              >
+                Dessin
+              </span>
+            )
+          ) : widget.contentMode === 'LIST' ? (
+            <>
+              <span
+                className="font-display font-bold leading-none tabular-nums"
+                style={{ fontSize: `${Math.min(34, baseFontPx + 14)}px`, color: textColor }}
+              >
+                {remaining}
+              </span>
+              <span
+                className="mt-1.5 text-[11px] font-medium leading-tight truncate max-w-full"
+                style={{ color: mutedColor }}
+              >
+                {remaining <= 1 ? 'tâche' : 'tâches'}
+              </span>
+            </>
+          ) : (
             <span
-              className="font-display font-bold leading-none tabular-nums"
-              style={{ fontSize: `${Math.min(34, baseFontPx + 14)}px`, color: textColor }}
+              className="font-display font-semibold leading-snug line-clamp-3 break-words"
+              style={{ fontSize: `${Math.max(11, baseFontPx - 1)}px`, color: textColor }}
             >
-              {remaining}
+              {note?.title || widget.name}
             </span>
-            <span
-              className="mt-1.5 text-[11px] font-medium leading-tight truncate max-w-full"
-              style={{ color: mutedColor }}
-            >
-              {remaining <= 1 ? 'tâche' : 'tâches'}
-            </span>
-          </>
-        ) : (
-          <span
-            className="font-display font-semibold leading-snug line-clamp-3 break-words"
-            style={{ fontSize: `${Math.max(11, baseFontPx - 1)}px`, color: textColor }}
+          )}
+        </div>
+
+        {/* Barre flottante auto-masquée au bout de 1 s d'inactivité */}
+        {canSwitch && (
+          <div
+            aria-hidden={!navVisible}
+            style={{
+              backgroundColor: navPillBg,
+              color: textColor,
+              borderColor: subtleLineColor,
+            }}
+            className={`absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between px-1 py-0.5 rounded-full border backdrop-blur-md transition-all duration-300 ${
+              navVisible
+                ? 'opacity-100 translate-y-0 pointer-events-auto'
+                : 'opacity-0 translate-y-1.5 pointer-events-none'
+            }`}
           >
-            {note?.title || widget.name}
-          </span>
+            <button
+              type="button"
+              tabIndex={navVisible ? 0 : -1}
+              onClick={(e) => {
+                e.stopPropagation();
+                revealControls();
+                onSwitchNote?.('prev');
+              }}
+              aria-label="Note précédente"
+              className="p-0.5 rounded-full hover:opacity-100 opacity-85 cursor-pointer"
+            >
+              <ChevronLeft className="w-3 h-3" />
+            </button>
+            <span className="text-[9px] font-mono tabular-nums">
+              {noteIndex + 1}/{noteCount}
+            </span>
+            <button
+              type="button"
+              tabIndex={navVisible ? 0 : -1}
+              onClick={(e) => {
+                e.stopPropagation();
+                revealControls();
+                onSwitchNote?.('next');
+              }}
+              aria-label="Note suivante"
+              className="p-0.5 rounded-full hover:opacity-100 opacity-85 cursor-pointer"
+            >
+              <ChevronRight className="w-3 h-3" />
+            </button>
+          </div>
         )}
       </div>
     );
@@ -112,135 +278,223 @@ export function LiquidGlassWidgetCard({
 
   return (
     <div
-      role={onSelectWidget ? 'button' : undefined}
-      tabIndex={onSelectWidget ? 0 : undefined}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
       onClick={handleCardClick}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onPointerMove={revealControls}
       onKeyDown={(e) => {
-        if (onSelectWidget && (e.key === 'Enter' || e.key === ' ')) {
+        if (isClickable && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          onSelectWidget(widget.id);
+          handleCardClick();
         }
       }}
-      style={surfaceStyle}
-      className={`relative flex flex-col p-4 overflow-hidden transition-transform duration-150 ${onSelectWidget ? 'cursor-pointer hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500' : ''} ${className}`}
+      style={{ ...surfaceStyle, touchAction: canSwitch ? 'pan-y' : undefined }}
+      className={`relative flex flex-col p-4 overflow-hidden select-none transition-transform duration-150 ${isClickable ? 'cursor-pointer hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500' : ''} ${className}`}
     >
-      {/* Top row: Title + mode counter or quick edit */}
-      <div className="flex items-start justify-between gap-2 mb-2 shrink-0">
-        <div className="min-w-0">
-          <h4
-            className="font-display font-semibold leading-snug truncate"
-            style={{ fontSize: `${baseFontPx}px`, color: textColor }}
-          >
-            {note?.title || widget.name}
-          </h4>
-          {widget.contentMode === 'LIST' && widget.format !== '2x1' && (
-            <p
-              className="text-[11px] tabular-nums mt-0.5"
-              style={{ color: mutedColor }}
-            >
-              {remaining === 0
-                ? 'Toutes les tâches sont faites'
-                : `${remaining} tâche${remaining > 1 ? 's' : ''} restante${remaining > 1 ? 's' : ''}`}
-            </p>
-          )}
-        </div>
+      <span className="absolute inset-0" style={iridescentStyle} aria-hidden="true" />
+      <span className="absolute inset-0" style={sheenStyle} aria-hidden="true" />
+      <span className="absolute inset-0" style={grainStyle} aria-hidden="true" />
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {widget.contentMode === 'LIST' && widget.format === '2x1' && (
-            <span
-              className="text-[11px] font-medium tabular-nums"
-              style={{ color: mutedColor }}
+      <div key={note?.id ?? widget.id} className="relative z-10 flex flex-col flex-1 min-h-0 animate-note-switch">
+        {/* Top row: Title + mode counter + open popup/edit button */}
+        <div className="flex items-start justify-between gap-2 mb-1.5 shrink-0">
+          <div className="min-w-0">
+            <h4
+              className="font-display font-semibold leading-snug truncate"
+              style={{ fontSize: `${baseFontPx}px`, color: textColor }}
             >
-              {remaining}
-            </span>
-          )}
-          {interactive && note && onOpenEditor && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenEditor(note.id);
-              }}
-              aria-label="Ouvrir dans l’éditeur"
-              className="p-1.5 rounded-lg transition-opacity hover:opacity-100 opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white"
-              style={{ color: textColor, backgroundColor: subtleLineColor }}
-            >
-              <Pencil className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
+              {note?.title || widget.name}
+            </h4>
+            {widget.contentMode === 'LIST' && widget.format !== '2x1' && (
+              <p
+                className="text-[11px] tabular-nums mt-0.5"
+                style={{ color: mutedColor }}
+              >
+                {remaining === 0
+                  ? 'Tout est fait'
+                  : `${remaining} tâche${remaining > 1 ? 's' : ''} restante${remaining > 1 ? 's' : ''}`}
+              </p>
+            )}
+          </div>
 
-      {/* Content */}
-      {widget.contentMode === 'NOTE' ? (
-        <p
-          className={`leading-relaxed whitespace-pre-line ${contentLines}`}
-          style={{
-            fontSize: `${Math.max(11, baseFontPx - 1)}px`,
-            color: hexToRgba(textColor, 0.86),
-          }}
-        >
-          {note?.content?.trim() || 'Touchez pour rédiger votre note…'}
-        </p>
-      ) : (
-        <div className="flex flex-col gap-1.5 overflow-hidden">
-          {items.length === 0 ? (
-            <p
-              className="text-xs"
-              style={{ color: mutedColor }}
-            >
-              Aucune tâche enregistrée.
-            </p>
-          ) : (
-            items.slice(0, maxListItems).map((item) => (
+          <div className="flex items-center gap-1 shrink-0">
+            {widget.contentMode === 'LIST' && widget.format === '2x1' && (
+              <span
+                className="text-[11px] font-medium tabular-nums mr-0.5"
+                style={{ color: mutedColor }}
+              >
+                {remaining}
+              </span>
+            )}
+            {interactive && (onOpenPopup || (note && onOpenEditor)) && (
               <button
-                key={item.id}
                 type="button"
-                disabled={!interactive || !note || !onToggleTask}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (note && onToggleTask) {
-                    onToggleTask(note.id, item.id);
+                  revealControls();
+                  if (onOpenPopup) {
+                    onOpenPopup(note?.id ?? null, widget.id);
+                  } else if (note && onOpenEditor) {
+                    onOpenEditor(note.id);
                   }
                 }}
-                className={`group flex items-start gap-2.5 text-left rounded-md py-0.5 transition-opacity ${interactive && note && onToggleTask ? 'cursor-pointer hover:opacity-90' : 'cursor-default'}`}
+                aria-label="Ouvrir en grand pour modifier"
+                title="Ouvrir en grand"
+                className="p-1.5 rounded-lg transition-opacity hover:opacity-100 opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white cursor-pointer"
+                style={{ color: textColor, backgroundColor: subtleLineColor }}
               >
-                <span
-                  className="mt-0.5 w-4 h-4 rounded-[5px] flex items-center justify-center shrink-0 transition-colors"
-                  style={{
-                    border: `1.5px solid ${item.isDone ? 'transparent' : checkBorder}`,
-                    backgroundColor: item.isDone ? checkFill : 'transparent',
-                  }}
-                >
-                  {item.isDone && (
-                    <Check
-                      className="w-3 h-3 stroke-[3]"
-                      style={{ color: checkIconColor }}
-                    />
-                  )}
-                </span>
-                <span
-                  className={`leading-snug truncate ${item.isDone ? 'line-through opacity-60' : ''}`}
-                  style={{
-                    fontSize: `${Math.max(11, baseFontPx - 1)}px`,
-                    color: item.isDone ? mutedColor : textColor,
-                  }}
-                >
-                  {item.text}
-                </span>
+                {onOpenPopup ? (
+                  <Maximize2 className="w-3 h-3" />
+                ) : (
+                  <Pencil className="w-3.5 h-3.5" />
+                )}
               </button>
-            ))
-          )}
-          {items.length > maxListItems && (
-            <span
-              className="text-[11px] mt-0.5 tabular-nums"
-              style={{ color: mutedColor }}
+            )}
+          </div>
+        </div>
+
+        {/* Content */}
+        {widget.contentMode === 'DRAWING' ? (
+          <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+            {note?.drawingDataUrl ? (
+              <img
+                src={note.drawingDataUrl}
+                alt={note.title || 'Dessin'}
+                className="w-full h-full object-contain pointer-events-none"
+                draggable={false}
+              />
+            ) : (
+              <p className="text-xs text-center" style={{ color: mutedColor }}>
+                Touchez pour dessiner au doigt…
+              </p>
+            )}
+          </div>
+        ) : widget.contentMode === 'NOTE' ? (
+          <p
+            className={`leading-relaxed whitespace-pre-line flex-1 min-h-0 overflow-hidden ${contentLines}`}
+            style={{
+              fontSize: `${Math.max(11, baseFontPx - 1)}px`,
+              color: hexToRgba(textColor, 0.86),
+            }}
+          >
+            {note?.content?.trim() || 'Touchez pour rédiger votre note…'}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-1.5 overflow-hidden flex-1 min-h-0">
+            {items.length === 0 ? (
+              <p className="text-xs" style={{ color: mutedColor }}>
+                Aucune tâche enregistrée.
+              </p>
+            ) : (
+              items.slice(0, maxListItems).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={!interactive || !note || !onToggleTask}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    revealControls();
+                    if (note && onToggleTask) {
+                      onToggleTask(note.id, item.id);
+                    }
+                  }}
+                  className={`group flex items-start gap-2 text-left rounded-md py-0.5 transition-opacity ${interactive && note && onToggleTask ? 'cursor-pointer hover:opacity-90' : 'cursor-default'}`}
+                >
+                  <span
+                    className="mt-0.5 w-4 h-4 rounded-[5px] flex items-center justify-center shrink-0 transition-colors"
+                    style={{
+                      border: `1.5px solid ${item.isDone ? 'transparent' : checkBorder}`,
+                      backgroundColor: item.isDone ? checkFill : 'transparent',
+                    }}
+                  >
+                    {item.isDone && (
+                      <Check
+                        className="w-3 h-3 stroke-[3]"
+                        style={{ color: checkIconColor }}
+                      />
+                    )}
+                  </span>
+                  <span
+                    className={`leading-snug truncate ${item.isDone ? 'line-through opacity-60' : ''}`}
+                    style={{
+                      fontSize: `${Math.max(11, baseFontPx - 1)}px`,
+                      color: item.isDone ? mutedColor : textColor,
+                    }}
+                  >
+                    {item.text}
+                  </span>
+                </button>
+              ))
+            )}
+            {items.length > maxListItems && (
+              <span
+                className="text-[11px] tabular-nums"
+                style={{ color: mutedColor }}
+              >
+                + {items.length - maxListItems} autre{items.length - maxListItems > 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Barre flottante ‹ 1 / N › : cachée au repos, visible pendant 3 s après interaction */}
+      {canSwitch && (
+        <div
+          aria-hidden={!navVisible}
+          className={`absolute bottom-2.5 left-3 right-3 z-20 flex items-center justify-center transition-all duration-300 ${
+            navVisible
+              ? 'opacity-100 translate-y-0 pointer-events-auto'
+              : 'opacity-0 translate-y-2 pointer-events-none'
+          }`}
+        >
+          <div
+            style={{
+              backgroundColor: navPillBg,
+              color: textColor,
+              borderColor: subtleLineColor,
+            }}
+            className="w-full max-w-[168px] flex items-center justify-between px-1.5 py-1 rounded-full border backdrop-blur-md shadow-sm"
+          >
+            <button
+              type="button"
+              tabIndex={navVisible ? 0 : -1}
+              onClick={(e) => {
+                e.stopPropagation();
+                revealControls();
+                onSwitchNote?.('prev');
+              }}
+              aria-label="Note précédente"
+              className="inline-flex items-center justify-center w-6 h-5 rounded-full hover:opacity-100 opacity-90 transition-opacity cursor-pointer"
+              style={{ backgroundColor: subtleLineColor }}
             >
-              + {items.length - maxListItems} autre{items.length - maxListItems > 1 ? 's' : ''}
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="text-[10px] font-mono tabular-nums px-2">
+              {noteIndex + 1} / {noteCount}
             </span>
-          )}
+
+            <button
+              type="button"
+              tabIndex={navVisible ? 0 : -1}
+              onClick={(e) => {
+                e.stopPropagation();
+                revealControls();
+                onSwitchNote?.('next');
+              }}
+              aria-label="Note suivante"
+              className="inline-flex items-center justify-center w-6 h-5 rounded-full hover:opacity-100 opacity-90 transition-opacity cursor-pointer"
+              style={{ backgroundColor: subtleLineColor }}
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
     </div>
   );
-}
+});

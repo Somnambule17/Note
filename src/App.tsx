@@ -1,18 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Code2,
   Download,
   Edit3,
   Home,
   LayoutGrid,
-  SlidersHorizontal,
+  Monitor,
 } from 'lucide-react';
-import { downloadAndroidProjectZip } from './androidProject/generateProject';
+import {
+  buildStudioExportJson,
+  downloadAndroidProjectZip,
+} from './androidProject/generateProject';
 import { AndroidProjectView } from './components/AndroidProjectView';
 import { CustomizationView } from './components/CustomizationView';
 import { EditorView } from './components/EditorView';
 import { HomeView } from './components/HomeView';
+import { NotePopupModal } from './components/NotePopupModal';
 import { WidgetsView } from './components/WidgetsView';
+import { WorkstationView } from './components/WorkstationView';
 import {
   GLASS_PRESETS,
   INITIAL_NOTES,
@@ -24,6 +29,7 @@ import type {
   GlassSettings,
   Note,
   WidgetConfig,
+  WidgetContentMode,
   WidgetFormat,
 } from './types/instants';
 
@@ -31,7 +37,7 @@ const STORAGE_KEYS = {
   notes: 'instants_notes_v1_notes',
   widgets: 'instants_notes_v1_widgets',
   wallpaper: 'instants_notes_v1_wallpaper',
-  theme: 'instants_notes_v1_theme',
+  theme: 'instants_notes_v2_theme',
 };
 
 function loadFromStorage<T>(key: string, fallback: T): T {
@@ -45,10 +51,10 @@ function loadFromStorage<T>(key: string, fallback: T): T {
 }
 
 const NAV_ITEMS: Array<{ id: AppTab; label: string; shortLabel: string; icon: typeof Home }> = [
+  { id: 'atelier', label: 'Atelier', shortLabel: 'Atelier', icon: Monitor },
   { id: 'accueil', label: 'Accueil', shortLabel: 'Accueil', icon: Home },
   { id: 'editeur', label: 'Éditeur', shortLabel: 'Éditeur', icon: Edit3 },
   { id: 'widgets', label: 'Mes widgets', shortLabel: 'Widgets', icon: LayoutGrid },
-  { id: 'personnalisation', label: 'Personnalisation', shortLabel: 'Verre', icon: SlidersHorizontal },
   { id: 'projet', label: 'Projet Android', shortLabel: 'APK', icon: Code2 },
 ];
 
@@ -60,12 +66,12 @@ export default function App() {
     loadFromStorage(STORAGE_KEYS.widgets, INITIAL_WIDGETS)
   );
   const [wallpaperId, setWallpaperId] = useState<string>(() =>
-    loadFromStorage(STORAGE_KEYS.wallpaper, WALLPAPER_THEMES[0].id)
+    loadFromStorage(STORAGE_KEYS.wallpaper, WALLPAPER_THEMES[1].id)
   );
   const [appTheme, setAppTheme] = useState<'light' | 'dark'>(() =>
-    loadFromStorage(STORAGE_KEYS.theme, 'light')
+    loadFromStorage(STORAGE_KEYS.theme, 'dark')
   );
-  const [activeTab, setActiveTab] = useState<AppTab>('accueil');
+  const [activeTab, setActiveTab] = useState<AppTab>('atelier');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(
     () => INITIAL_NOTES[0].id
   );
@@ -73,24 +79,50 @@ export default function App() {
     () => INITIAL_WIDGETS[0].id
   );
   const [renderMode, setRenderMode] = useState<'compose' | 'remoteviews'>('compose');
+  const [popupWidgetId, setPopupWidgetId] = useState<number | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const widgetsRef = useRef(widgets);
+  widgetsRef.current = widgets;
+
+  // Debounce localStorage serialization so 60fps slider drags never stall the main thread
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.notes, JSON.stringify(notes));
-    } catch {
-      // Ignore quota errors
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEYS.notes, JSON.stringify(notes));
+      } catch {
+        // Ignore quota errors
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [notes]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.widgets, JSON.stringify(widgets));
-    } catch {
-      // Ignore quota errors
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEYS.widgets, JSON.stringify(widgets));
+      } catch {
+        // Ignore quota errors
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [widgets]);
+
+  useEffect(() => {
+    const flush = () => {
+      try {
+        localStorage.setItem(STORAGE_KEYS.notes, JSON.stringify(notesRef.current));
+        localStorage.setItem(STORAGE_KEYS.widgets, JSON.stringify(widgetsRef.current));
+      } catch {
+        // Ignore quota errors
+      }
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => window.removeEventListener('beforeunload', flush);
+  }, []);
 
   useEffect(() => {
     try {
@@ -114,21 +146,29 @@ export default function App() {
     }
   }, [appTheme]);
 
-  const showToast = (message: string) => {
+  const showToast = useCallback((message: string) => {
     setToast(message);
     window.setTimeout(() => {
       setToast((current) => (current === message ? null : current));
     }, 2800);
-  };
+  }, []);
 
-  const wallpaper =
-    WALLPAPER_THEMES.find((w) => w.id === wallpaperId) || WALLPAPER_THEMES[0];
+  const wallpaper = useMemo(
+    () => WALLPAPER_THEMES.find((w) => w.id === wallpaperId) || WALLPAPER_THEMES[0],
+    [wallpaperId]
+  );
 
-  const handleCreateNote = (mode: 'NOTE' | 'LIST') => {
+  const handleCreateNote = (mode: WidgetContentMode, stayInAtelier = false) => {
     const now = Date.now();
+    const defaultTitle =
+      mode === 'LIST'
+        ? 'Nouvelle liste'
+        : mode === 'DRAWING'
+          ? 'Nouveau dessin'
+          : 'Nouvelle note';
     const newNote: Note = {
       id: `note-${now}`,
-      title: mode === 'LIST' ? 'Nouvelle liste' : 'Nouvelle note',
+      title: defaultTitle,
       content: '',
       mode,
       items: [],
@@ -138,8 +178,16 @@ export default function App() {
     };
     setNotes((prev) => [newNote, ...prev]);
     setSelectedNoteId(newNote.id);
-    setActiveTab('editeur');
-    showToast(mode === 'LIST' ? 'Nouvelle liste créée' : 'Nouvelle note créée');
+    if (!stayInAtelier) {
+      setActiveTab('editeur');
+    }
+    showToast(
+      mode === 'LIST'
+        ? 'Nouvelle liste créée'
+        : mode === 'DRAWING'
+          ? 'Nouveau dessin créé'
+          : 'Nouvelle note créée'
+    );
   };
 
   const handleUpdateNote = (noteId: string, patch: Partial<Note>) => {
@@ -259,15 +307,15 @@ export default function App() {
     showToast('Widget supprimé');
   };
 
-  const handleUpdateWidget = (widgetId: number, patch: Partial<WidgetConfig>) => {
+  const handleUpdateWidget = useCallback((widgetId: number, patch: Partial<WidgetConfig>) => {
     setWidgets((prev) =>
       prev.map((w) =>
         w.id === widgetId ? { ...w, ...patch, updatedAt: Date.now() } : w
       )
     );
-  };
+  }, []);
 
-  const handleUpdateGlass = (widgetId: number, patch: Partial<GlassSettings>) => {
+  const handleUpdateGlass = useCallback((widgetId: number, patch: Partial<GlassSettings>) => {
     setWidgets((prev) =>
       prev.map((w) =>
         w.id === widgetId
@@ -279,22 +327,79 @@ export default function App() {
           : w
       )
     );
-  };
+  }, []);
 
-  const handleApplyPreset = (widgetId: number, glass: GlassSettings) => {
-    setWidgets((prev) =>
-      prev.map((w) =>
-        w.id === widgetId
-          ? { ...w, glass: { ...glass }, updatedAt: Date.now() }
-          : w
-      )
-    );
-    showToast('Style Liquid Glass appliqué');
-  };
+  const handleApplyPreset = useCallback(
+    (widgetId: number, glass: GlassSettings) => {
+      setWidgets((prev) =>
+        prev.map((w) =>
+          w.id === widgetId
+            ? { ...w, glass: { ...glass }, updatedAt: Date.now() }
+            : w
+        )
+      );
+      showToast('Style Liquid Glass appliqué');
+    },
+    [showToast]
+  );
 
-  const handleResetWidget = (widgetId: number) => {
-    handleApplyPreset(widgetId, GLASS_PRESETS[0].glass);
-  };
+  const handleResetWidget = useCallback(
+    (widgetId: number) => {
+      handleApplyPreset(widgetId, GLASS_PRESETS[0].glass);
+    },
+    [handleApplyPreset]
+  );
+
+  const handleSwitchWidgetNote = useCallback(
+    (widgetId: number, direction: 'prev' | 'next') => {
+      const currentNotes = notesRef.current;
+      if (currentNotes.length <= 1) return;
+      const delta = direction === 'next' ? 1 : -1;
+      setWidgets((prev) =>
+        prev.map((w) => {
+          if (w.id !== widgetId) return w;
+          const idx = currentNotes.findIndex((n) => n.id === w.noteId);
+          const safeIdx = idx >= 0 ? idx : 0;
+          const nextNote =
+            currentNotes[(safeIdx + delta + currentNotes.length) % currentNotes.length];
+          setSelectedNoteId(nextNote.id);
+          return {
+            ...w,
+            noteId: nextNote.id,
+            contentMode: nextNote.mode,
+            updatedAt: Date.now(),
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const handleOpenPopup = useCallback((noteId: string | null, widgetId: number) => {
+    setSelectedWidgetId(widgetId);
+    if (noteId) {
+      setSelectedNoteId(noteId);
+    } else if (notesRef.current[0]) {
+      const fallback = notesRef.current[0];
+      setSelectedNoteId(fallback.id);
+      setWidgets((prev) =>
+        prev.map((w) =>
+          w.id === widgetId ? { ...w, noteId: fallback.id, contentMode: fallback.mode } : w
+        )
+      );
+    }
+    setPopupWidgetId(widgetId);
+  }, []);
+
+  const handleChangePopupMode = useCallback(
+    (noteId: string, mode: WidgetContentMode) => {
+      handleUpdateNote(noteId, { mode });
+      setWidgets((prev) =>
+        prev.map((w) => (w.noteId === noteId ? { ...w, contentMode: mode } : w))
+      );
+    },
+    []
+  );
 
   const handleOpenNote = (noteId: string) => {
     setSelectedNoteId(noteId);
@@ -303,7 +408,17 @@ export default function App() {
 
   const handleOpenWidgetCustomizer = (widgetId: number) => {
     setSelectedWidgetId(widgetId);
-    setActiveTab('personnalisation');
+    setActiveTab('atelier');
+  };
+
+  const handleCopyJson = async () => {
+    try {
+      const json = buildStudioExportJson(notes, widgets);
+      await navigator.clipboard.writeText(json);
+      showToast('Configuration JSON copiée pour l’APK');
+    } catch {
+      showToast('Impossible de copier le JSON dans ce navigateur.');
+    }
   };
 
   const handleDownloadZip = async () => {
@@ -320,17 +435,24 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F7FA] dark:bg-[#0B1018] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col bg-[#F5F7FA] dark:bg-[#080B10] text-slate-900 dark:text-slate-100">
       {/* Strict 3-zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 h-16 bg-[#F5F7FA]/90 dark:bg-[#0B1018]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+      <header className="sticky top-0 z-30 h-16 bg-[#F5F7FA]/95 dark:bg-[#0B1018]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#1E293B]">
+        <div className="max-w-[1600px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+          {/* Zone 1: Brand icon + single-line Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('accueil')}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => setActiveTab('atelier')}
+            className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Instants Notes
+            <img
+              src="/src/assets/images/instants_notes_logo_1797952534596.jpg"
+              alt="Logo Instants Notes"
+              width={30}
+              height={30}
+              className="w-[30px] h-[30px] rounded-[9px] object-cover shadow-xs ring-1 ring-white/20 shrink-0"
+            />
+            <span>Instants Notes</span>
           </button>
 
           {/* Zone 2: 5 concise single-line nav links */}
@@ -344,7 +466,7 @@ export default function App() {
                   onClick={() => setActiveTab(item.id)}
                   className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'text-[#0F5CE0] dark:text-[#4C8DFF] border-[#0F5CE0] dark:border-[#4C8DFF]'
+                      ? 'text-[#0F5CE0] dark:text-[#60A5FA] border-[#0F5CE0] dark:border-[#60A5FA]'
                       : 'text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
@@ -360,7 +482,7 @@ export default function App() {
               type="button"
               onClick={handleDownloadZip}
               disabled={isDownloading}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F5CE0] hover:bg-[#0D4EC2] dark:bg-[#4C8DFF] dark:hover:bg-[#3A7DF0] dark:text-[#0B1018] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F5CE0] hover:bg-[#0D4EC2] dark:bg-[#60A5FA] dark:hover:bg-[#3B82F6] dark:text-[#0B1018] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               <Download className="w-3.5 h-3.5" />
               {isDownloading ? 'Export…' : 'Exporter APK source'}
@@ -370,7 +492,43 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-8 pb-24 md:pb-16">
+      {activeTab === 'atelier' ? (
+        <main className="flex-1 w-full pb-14 md:pb-0">
+          <WorkstationView
+            notes={notes}
+            widgets={widgets}
+            selectedNoteId={selectedNoteId}
+            selectedWidgetId={selectedWidgetId}
+            wallpaper={wallpaper}
+            wallpapers={WALLPAPER_THEMES}
+            renderMode={renderMode}
+            appTheme={appTheme}
+            onSetAppTheme={setAppTheme}
+            onSetRenderMode={setRenderMode}
+            onSelectWallpaper={setWallpaperId}
+            onSelectNote={setSelectedNoteId}
+            onSelectWidget={setSelectedWidgetId}
+            onCreateNote={(mode) => handleCreateNote(mode, true)}
+            onUpdateNote={handleUpdateNote}
+            onDeleteNote={handleDeleteNote}
+            onAddTask={handleAddTask}
+            onToggleTask={handleToggleTask}
+            onDeleteTask={handleDeleteTask}
+            onCreateWidget={handleCreateWidget}
+            onDuplicateWidget={handleDuplicateWidget}
+            onDeleteWidget={handleDeleteWidget}
+            onUpdateWidget={handleUpdateWidget}
+            onUpdateGlass={handleUpdateGlass}
+            onApplyPreset={handleApplyPreset}
+            onResetWidget={handleResetWidget}
+            onCopyJson={handleCopyJson}
+            onOpenProjectTab={() => setActiveTab('projet')}
+            onSwitchWidgetNote={handleSwitchWidgetNote}
+            onOpenPopup={handleOpenPopup}
+          />
+        </main>
+      ) : (
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-8 pb-24 md:pb-16">
         {activeTab === 'accueil' && (
           <HomeView
             notes={notes}
@@ -421,6 +579,8 @@ export default function App() {
             onCustomizeWidget={handleOpenWidgetCustomizer}
             onOpenEditor={handleOpenNote}
             onToggleTask={handleToggleTask}
+            onSwitchWidgetNote={handleSwitchWidgetNote}
+            onOpenPopup={handleOpenPopup}
           />
         )}
 
@@ -452,15 +612,18 @@ export default function App() {
             onDownloadZip={handleDownloadZip}
           />
         )}
-      </main>
+        </main>
+      )}
 
-      {/* Quiet Footer */}
-      <footer className="hidden md:block border-t border-slate-200 dark:border-slate-800 py-5">
-        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-          <span>Instants Notes — Stockage 100 % local · Sans compte · Sans publicité</span>
-          <span>Kotlin · Compose · AppWidgetProvider Canvas · Room · DataStore</span>
-        </div>
-      </footer>
+      {/* Quiet Footer (hidden inside full-height Atelier workstation) */}
+      {activeTab !== 'atelier' && (
+        <footer className="hidden md:block border-t border-slate-200 dark:border-[#1E293B] py-5">
+          <div className="max-w-7xl mx-auto px-6 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>Instants Notes — Stockage 100 % local · Sans compte · Sans publicité</span>
+            <span>Kotlin · Compose · AppWidgetProvider Canvas · Room · DataStore</span>
+          </div>
+        </footer>
+      )}
 
       {/* Mobile Bottom Tab Bar (under 15% viewport cap combined with header) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 dark:bg-[#121926]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5">
@@ -484,6 +647,35 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* Grande fenêtre popup d'édition rapide déclenchée depuis un widget */}
+      {popupWidgetId !== null && (() => {
+        const activePopupWidget = widgets.find((w) => w.id === popupWidgetId) || null;
+        const popupNote =
+          (activePopupWidget && notes.find((n) => n.id === activePopupWidget.noteId)) ||
+          notes.find((n) => n.id === selectedNoteId) ||
+          notes[0] ||
+          null;
+        const popupIndex = popupNote
+          ? Math.max(0, notes.findIndex((n) => n.id === popupNote.id))
+          : 0;
+        return (
+          <NotePopupModal
+            note={popupNote}
+            noteIndex={popupIndex}
+            noteCount={notes.length}
+            widgetName={activePopupWidget?.name}
+            onClose={() => setPopupWidgetId(null)}
+            onSwitchNote={(dir) => handleSwitchWidgetNote(popupWidgetId, dir)}
+            onUpdateNote={handleUpdateNote}
+            onTogglePin={handleTogglePin}
+            onAddTask={handleAddTask}
+            onToggleTask={handleToggleTask}
+            onDeleteTask={handleDeleteTask}
+            onChangeMode={handleChangePopupMode}
+          />
+        );
+      })()}
 
       {/* Subtle Toast */}
       {toast && (

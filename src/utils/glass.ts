@@ -29,8 +29,15 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 export function getBaseGlassHex(glass: GlassSettings): string {
   if (glass.glassStyle === 'LIGHT') return '#FFFFFF';
-  if (glass.glassStyle === 'DARK') return '#0B1220';
-  return glass.glassTintHex || '#1D4ED8';
+  if (glass.glassStyle === 'DARK') return glass.glassTintHex || '#111A2C';
+  return glass.glassTintHex || '#2563EB';
+}
+
+export function getEndGlassHex(glass: GlassSettings): string {
+  if (glass.glassTintEndHex) return glass.glassTintEndHex;
+  if (glass.glassStyle === 'LIGHT') return '#DCE8F8';
+  if (glass.glassStyle === 'DARK') return '#070B14';
+  return '#0F2A5E';
 }
 
 function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): number {
@@ -66,41 +73,110 @@ export function buildGlassSurfaceStyle(
   glass: GlassSettings,
   renderMode: 'compose' | 'remoteviews'
 ): CSSProperties {
-  const baseHex = getBaseGlassHex(glass);
+  const startHex = getBaseGlassHex(glass);
+  const endHex = getEndGlassHex(glass);
+  const useGradient = (glass.colorMode ?? 'GRADIENT') === 'GRADIENT';
+  const angle = glass.gradientAngle ?? 140;
   const opacity = Math.max(0.06, Math.min(1, 1 - glass.transparency / 100));
-  const blurPx = renderMode === 'compose' ? Math.round((glass.blur / 100) * 26) : 0;
-  const borderAlpha = glass.luminousBorder ? Math.max(0.08, (glass.borderIntensity / 100) * 0.78) : 0;
-  const shadowAlpha = (glass.shadowElevation / 100) * 0.42;
-  const shadowSpread = Math.round((glass.shadowElevation / 100) * 28);
-  const shadowY = Math.round((glass.shadowElevation / 100) * 14);
+  const blurPx = renderMode === 'compose' ? Math.round((glass.blur / 100) * 28) : 0;
+  const blurSat = glass.blurSaturation ?? 160;
+  const borderWidth = glass.luminousBorder ? (glass.borderWidthDp ?? 1.2) : 0;
+  const borderAlpha = glass.luminousBorder ? Math.max(0.08, (glass.borderIntensity / 100) * 0.85) : 0;
+  const shadowRatio = glass.shadowElevation / 100;
+  const shadowAlpha = shadowRatio * 0.48;
+  const shadowSpread = Math.round(shadowRatio * 34);
+  const shadowY = Math.round(shadowRatio * 16);
+  const sheenActive = glass.reflectionEnabled ?? true;
+  const sheenAlpha = sheenActive ? ((glass.reflectionIntensity ?? 55) / 100) * (glass.glassStyle === 'LIGHT' ? 0.55 : 0.24) : 0;
+  const iridActive = glass.iridescent ?? false;
+  const iridAlpha = iridActive ? ((glass.iridescentIntensity ?? 45) / 100) * 0.45 : 0;
 
   // RemoteViews on Android cannot sample live wallpaper blur from third-party launchers;
   // it uses an honest translucent ARGB bitmap + subtle specular top highlight instead.
-  const background =
-    renderMode === 'compose'
-      ? `linear-gradient(145deg, ${hexToRgba(baseHex, Math.min(1, opacity + 0.08))} 0%, ${hexToRgba(baseHex, opacity)} 55%, ${hexToRgba(baseHex, Math.max(0.05, opacity - 0.06))} 100%)`
-      : `linear-gradient(160deg, ${hexToRgba(baseHex, Math.min(1, opacity + 0.14))} 0%, ${hexToRgba(baseHex, Math.min(1, opacity + 0.04))} 48%, ${hexToRgba(baseHex, Math.min(1, opacity + 0.09))} 100%)`;
+  const boost = renderMode === 'remoteviews' ? 0.08 : 0;
+  const background = useGradient
+    ? `linear-gradient(${angle}deg, ${hexToRgba(startHex, Math.min(1, opacity + 0.07 + boost))} 0%, ${hexToRgba(endHex, Math.max(0.05, opacity - 0.04 + boost))} 100%)`
+    : `linear-gradient(155deg, ${hexToRgba(startHex, Math.min(1, opacity + 0.06 + boost))} 0%, ${hexToRgba(startHex, Math.min(1, opacity + boost))} 100%)`;
 
   const borderColor = glass.luminousBorder
-    ? glass.glassStyle === 'LIGHT'
-      ? hexToRgba('#FFFFFF', Math.min(0.95, borderAlpha + 0.15))
-      : hexToRgba('#DCEBFF', borderAlpha)
+    ? iridActive
+      ? hexToRgba('#C8E4FF', Math.min(0.95, borderAlpha + iridAlpha * 0.35))
+      : glass.glassStyle === 'LIGHT'
+        ? hexToRgba('#FFFFFF', Math.min(0.95, borderAlpha + 0.12))
+        : hexToRgba('#E2EEFF', borderAlpha)
     : 'transparent';
 
-  const insetGlow = glass.luminousBorder
-    ? `inset 0 1px 0 ${hexToRgba('#FFFFFF', (glass.borderIntensity / 100) * 0.52)}, inset 0 -1px 0 ${hexToRgba('#FFFFFF', (glass.borderIntensity / 100) * 0.12)}`
-    : 'none';
+  const insetTop = glass.luminousBorder
+    ? `inset 0 1px 0 ${hexToRgba('#FFFFFF', Math.min(0.9, (glass.borderIntensity / 100) * 0.62))}`
+    : '';
+  const insetBottom = glass.luminousBorder
+    ? `inset 0 -1px 0 ${hexToRgba('#FFFFFF', (glass.borderIntensity / 100) * 0.14)}`
+    : '';
+  const insetSheen = sheenAlpha > 0
+    ? `inset 0 18px 28px -18px ${hexToRgba('#FFFFFF', sheenAlpha)}`
+    : '';
+  const outerIrid = iridActive && glass.luminousBorder
+    ? `0 0 0 0.5px ${hexToRgba('#A5D8FF', iridAlpha * 0.7)}, 0 0 18px -6px ${hexToRgba('#818CF8', iridAlpha * 0.65)}`
+    : '';
+
+  const boxShadowParts = [
+    `0 ${shadowY}px ${shadowSpread}px rgba(4, 9, 20, ${shadowAlpha.toFixed(3)})`,
+    insetTop,
+    insetBottom,
+    insetSheen,
+    outerIrid,
+  ].filter(Boolean);
 
   return {
     background,
     borderRadius: `${glass.cornerRadiusDp}px`,
-    borderWidth: glass.luminousBorder ? '1px' : '0px',
+    borderWidth: `${borderWidth}px`,
     borderStyle: 'solid',
     borderColor,
-    boxShadow: `0 ${shadowY}px ${shadowSpread}px rgba(6, 12, 24, ${shadowAlpha.toFixed(3)}), ${insetGlow}`,
-    backdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(145%)` : undefined,
-    WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(145%)` : undefined,
+    boxShadow: boxShadowParts.join(', '),
+    backdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${blurSat}%)` : undefined,
+    WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${blurSat}%)` : undefined,
     color: glass.textColorHex,
+  };
+}
+
+export function buildSheenOverlayStyle(glass: GlassSettings): CSSProperties {
+  const active = glass.reflectionEnabled ?? true;
+  const intensity = (glass.reflectionIntensity ?? 55) / 100;
+  if (!active || intensity <= 0.01) return { display: 'none' };
+  const alpha = glass.glassStyle === 'LIGHT' ? intensity * 0.42 : intensity * 0.2;
+  return {
+    background: `linear-gradient(125deg, rgba(255,255,255,${alpha.toFixed(3)}) 0%, rgba(255,255,255,${(alpha * 0.35).toFixed(3)}) 28%, rgba(255,255,255,0) 56%)`,
+    pointerEvents: 'none',
+  };
+}
+
+export function buildIridescentOverlayStyle(glass: GlassSettings): CSSProperties {
+  const active = glass.iridescent ?? false;
+  const intensity = (glass.iridescentIntensity ?? 45) / 100;
+  if (!active || intensity <= 0.01) return { display: 'none' };
+  const a = (intensity * 0.22).toFixed(3);
+  return {
+    background: `conic-gradient(from 210deg at 50% 50%, rgba(96,165,250,${a}) 0deg, rgba(255,255,255,0) 95deg, rgba(167,139,250,${a}) 185deg, rgba(45,212,191,${a}) 275deg, rgba(96,165,250,${a}) 360deg)`,
+    pointerEvents: 'none',
+    mixBlendMode: 'screen',
+  };
+}
+
+const GRAIN_SVG_URL =
+  `url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
+
+export function buildGrainOverlayStyle(glass: GlassSettings): CSSProperties {
+  const active = glass.grainEnabled ?? false;
+  const intensity = (glass.grainIntensity ?? 22) / 100;
+  if (!active || intensity <= 0.01) return { display: 'none' };
+  const opacity = Math.min(0.22, intensity * 0.26);
+  return {
+    backgroundImage: GRAIN_SVG_URL,
+    backgroundSize: '120px 120px',
+    opacity,
+    pointerEvents: 'none',
+    mixBlendMode: glass.glassStyle === 'LIGHT' ? 'multiply' : 'overlay',
   };
 }
 
@@ -118,16 +194,4 @@ export function formatRelativeTimeFr(timestamp: number): string {
 
 export function countRemainingTasks(items: { isDone: boolean }[]): number {
   return items.filter((item) => !item.isDone).length;
-}
-
-export function hexToAndroidColorLiteral(hex: string): string {
-  const clean = hex.replace('#', '').trim().toUpperCase();
-  const norm =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean.padEnd(6, '0').slice(0, 6);
-  return `0xFF${norm}`;
 }

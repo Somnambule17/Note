@@ -12,7 +12,6 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
-import com.instantsnotes.app.MainActivity
 import com.instantsnotes.app.QuickNoteActivity
 import com.instantsnotes.app.R
 import com.instantsnotes.app.data.ConfigStore
@@ -21,10 +20,13 @@ import com.instantsnotes.app.data.NotesRepository
 import com.instantsnotes.app.data.WidgetConfigEntity
 import com.instantsnotes.app.model.ContentMode
 import com.instantsnotes.app.model.WidgetFormat
+import com.instantsnotes.app.ui.decodeDrawingBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Même architecture directe AppWidgetProvider + RemoteViews que CalendarWidgetProvider.kt
@@ -32,6 +34,8 @@ import kotlinx.coroutines.launch
  */
 object NotesWidgetActions {
     const val ACTION_TOGGLE_TASK = "com.instantsnotes.app.ACTION_TOGGLE_TASK"
+    const val ACTION_PREV_NOTE = "com.instantsnotes.app.ACTION_PREV_NOTE"
+    const val ACTION_NEXT_NOTE = "com.instantsnotes.app.ACTION_NEXT_NOTE"
     const val ACTION_REFRESH = "com.instantsnotes.app.ACTION_REFRESH"
     const val EXTRA_NOTE_ID = "extra_note_id"
     const val EXTRA_ITEM_ID = "extra_item_id"
@@ -40,6 +44,8 @@ object NotesWidgetActions {
 
 object NotesWidgetUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private const val NAV_HIDE_DELAY_MS = 1000L
+    private val navVisibleUntil = ConcurrentHashMap<Int, Long>()
 
     private val providerClasses = listOf(
         NotesWidget1x1Provider::class.java,
@@ -48,6 +54,26 @@ object NotesWidgetUpdater {
         NotesWidget4x2Provider::class.java,
         NotesWidget4x4Provider::class.java
     )
+
+    fun revealNavTemporarily(context: Context, appWidgetId: Int, fallbackFormat: WidgetFormat) {
+        val appContext = context.applicationContext
+        val deadline = System.currentTimeMillis() + NAV_HIDE_DELAY_MS
+        navVisibleUntil[appWidgetId] = deadline
+        scope.launch {
+            delay(NAV_HIDE_DELAY_MS + 60L)
+            val currentDeadline = navVisibleUntil[appWidgetId] ?: 0L
+            if (System.currentTimeMillis() >= currentDeadline) {
+                navVisibleUntil.remove(appWidgetId)
+                val manager = AppWidgetManager.getInstance(appContext)
+                renderWidgetBlocking(appContext, manager, appWidgetId, fallbackFormat)
+            }
+        }
+    }
+
+    fun isNavVisible(appWidgetId: Int): Boolean {
+        val until = navVisibleUntil[appWidgetId] ?: return false
+        return System.currentTimeMillis() < until
+    }
 
     fun updateAll(context: Context) {
         val appContext = context.applicationContext
@@ -134,8 +160,14 @@ object NotesWidgetUpdater {
             renderDensity = density
         )
 
-        val noteWithItems = configEntity.noteId?.let { db.noteDao().getNoteWithItems(it) }
-            ?: db.noteDao().getAllNotesSnapshot().firstOrNull()
+        val allNotes = db.noteDao().getAllNotesSnapshot()
+        val currentIdx = configEntity.noteId?.let { id ->
+            allNotes.indexOfFirst { it.note.id == id }
+        }?.takeIf { it >= 0 } ?: 0
+        val noteWithItems = allNotes.getOrNull(currentIdx)
+        val hasMultipleNotes = allNotes.size > 1
+        val showNav = hasMultipleNotes && isNavVisible(appWidgetId)
+        val indexLabel = "${currentIdx + 1} / ${allNotes.size}"
 
         val views = RemoteViews(context.packageName, R.layout.widget_note)
         views.setImageViewBitmap(R.id.widget_bg_image, bgBitmap)
@@ -149,7 +181,7 @@ object NotesWidgetUpdater {
         val items = noteWithItems?.sortedItems ?: emptyList()
         val remaining = items.count { !it.isDone }
 
-        // Clic global sur la carte : ouvre la popup rapide ou l'application
+        // Clic global sur le widget ou icône ⤢ : ouvre la grande popup lisible d'édition
         val openPopupIntent = Intent(context, QuickNoteActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(NotesWidgetActions.EXTRA_NOTE_ID, noteWithItems?.note?.id)
@@ -162,20 +194,29 @@ object NotesWidgetUpdater {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         views.setOnClickPendingIntent(R.id.widget_root, openPopupPending)
+        views.setOnClickPendingIntent(R.id.widget_action_edit, openPopupPending)
 
-        // Bouton éditeur complet
-        val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(NotesWidgetActions.EXTRA_NOTE_ID, noteWithItems?.note?.id)
+        // Broadcasts ‹ / › pour changer de note gauche/droite sans ouvrir l'app
+        val prevIntent = Intent(context, NotesWidgetProviderRelay.receiverFor(fallbackFormat)).apply {
+            action = NotesWidgetActions.ACTION_PREV_NOTE
             putExtra(NotesWidgetActions.EXTRA_WIDGET_ID, appWidgetId)
         }
-        val openAppPending = PendingIntent.getActivity(
+        val prevPending = PendingIntent.getBroadcast(
             context,
-            appWidgetId * 100 + 2,
-            openAppIntent,
+            appWidgetId * 100 + 3,
+            prevIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        views.setOnClickPendingIntent(R.id.widget_action_edit, openAppPending)
+        val nextIntent = Intent(context, NotesWidgetProviderRelay.receiverFor(fallbackFormat)).apply {
+            action = NotesWidgetActions.ACTION_NEXT_NOTE
+            putExtra(NotesWidgetActions.EXTRA_WIDGET_ID, appWidgetId)
+        }
+        val nextPending = PendingIntent.getBroadcast(
+            context,
+            appWidgetId * 100 + 4,
+            nextIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val taskRowIds = listOf(
             R.id.task_row_0, R.id.task_row_1, R.id.task_row_2, R.id.task_row_3,
@@ -184,33 +225,64 @@ object NotesWidgetUpdater {
 
         // Format 1 × 1 compact centré
         if (resolvedFormat == WidgetFormat.W1X1) {
-            views.setViewVisibility(R.id.widget_header_row, View.GONE)
-            views.setViewVisibility(R.id.widget_body_note, View.GONE)
-            views.setViewVisibility(R.id.widget_tasks_container, View.GONE)
+            views.setViewVisibility(R.id.widget_full_container, View.GONE)
             views.setViewVisibility(R.id.widget_compact_container, View.VISIBLE)
 
-            if (configEntity.contentMode == ContentMode.LIST) {
-                views.setTextViewText(R.id.widget_compact_primary, remaining.toString())
-                views.setTextViewText(
-                    R.id.widget_compact_secondary,
-                    if (remaining <= 1) "tâche" else "tâches"
-                )
+            val effectiveMode = noteWithItems?.note?.mode ?: configEntity.contentMode
+            val drawingBitmap = if (effectiveMode == ContentMode.DRAWING) {
+                decodeDrawingBitmap(noteWithItems?.note?.drawingBase64)
             } else {
-                views.setTextViewText(R.id.widget_compact_primary, noteTitle.take(14))
-                views.setTextViewText(R.id.widget_compact_secondary, "Note")
+                null
             }
-            views.setTextColor(R.id.widget_compact_primary, primaryColor)
-            views.setTextColor(R.id.widget_compact_secondary, mutedColor)
-            views.setTextViewTextSize(
-                R.id.widget_compact_primary,
-                TypedValue.COMPLEX_UNIT_SP,
-                if (configEntity.contentMode == ContentMode.LIST) titleSize + 8f else titleSize
-            )
+            if (effectiveMode == ContentMode.DRAWING && drawingBitmap != null) {
+                views.setViewVisibility(R.id.widget_compact_drawing, View.VISIBLE)
+                views.setImageViewBitmap(R.id.widget_compact_drawing, drawingBitmap)
+                views.setViewVisibility(R.id.widget_compact_primary, View.GONE)
+                views.setViewVisibility(R.id.widget_compact_secondary, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_compact_drawing, View.GONE)
+                views.setViewVisibility(R.id.widget_compact_primary, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_compact_secondary, View.VISIBLE)
+                if (effectiveMode == ContentMode.LIST) {
+                    views.setTextViewText(R.id.widget_compact_primary, remaining.toString())
+                    views.setTextViewText(
+                        R.id.widget_compact_secondary,
+                        if (remaining <= 1) "tâche" else "tâches"
+                    )
+                } else if (effectiveMode == ContentMode.DRAWING) {
+                    views.setTextViewText(R.id.widget_compact_primary, noteTitle.take(12))
+                    views.setTextViewText(R.id.widget_compact_secondary, "Dessin")
+                } else {
+                    views.setTextViewText(R.id.widget_compact_primary, noteTitle.take(14))
+                    views.setTextViewText(R.id.widget_compact_secondary, "Note")
+                }
+                views.setTextColor(R.id.widget_compact_primary, primaryColor)
+                views.setTextColor(R.id.widget_compact_secondary, mutedColor)
+                views.setTextViewTextSize(
+                    R.id.widget_compact_primary,
+                    TypedValue.COMPLEX_UNIT_SP,
+                    if (effectiveMode == ContentMode.LIST) titleSize + 8f else titleSize
+                )
+            }
+
+            if (showNav) {
+                views.setViewVisibility(R.id.widget_compact_nav_row, View.VISIBLE)
+                views.setTextViewText(R.id.widget_compact_index, "${currentIdx + 1}/${allNotes.size}")
+                views.setTextColor(R.id.widget_compact_index, mutedColor)
+                views.setTextColor(R.id.widget_compact_prev, primaryColor)
+                views.setTextColor(R.id.widget_compact_next, primaryColor)
+                views.setOnClickPendingIntent(R.id.widget_compact_prev, prevPending)
+                views.setOnClickPendingIntent(R.id.widget_compact_next, nextPending)
+            } else {
+                views.setViewVisibility(R.id.widget_compact_nav_row, View.GONE)
+            }
+
             appWidgetManager.updateAppWidget(appWidgetId, views)
             return
         }
 
         views.setViewVisibility(R.id.widget_compact_container, View.GONE)
+        views.setViewVisibility(R.id.widget_full_container, View.VISIBLE)
         views.setViewVisibility(R.id.widget_header_row, View.VISIBLE)
         views.setTextViewText(R.id.widget_title, noteTitle)
         views.setTextColor(R.id.widget_title, primaryColor)
@@ -218,7 +290,36 @@ object NotesWidgetUpdater {
         views.setTextColor(R.id.widget_counter, mutedColor)
         views.setTextColor(R.id.widget_action_edit, mutedColor)
 
-        if (configEntity.contentMode == ContentMode.NOTE) {
+        if (showNav) {
+            views.setViewVisibility(R.id.widget_nav_row, View.VISIBLE)
+            views.setTextViewText(R.id.widget_nav_index, indexLabel)
+            views.setTextColor(R.id.widget_nav_index, mutedColor)
+            views.setTextColor(R.id.widget_nav_prev, primaryColor)
+            views.setTextColor(R.id.widget_nav_next, primaryColor)
+            views.setOnClickPendingIntent(R.id.widget_nav_prev, prevPending)
+            views.setOnClickPendingIntent(R.id.widget_nav_next, nextPending)
+        } else {
+            views.setViewVisibility(R.id.widget_nav_row, View.GONE)
+        }
+
+        val activeMode = noteWithItems?.note?.mode ?: configEntity.contentMode
+        if (activeMode == ContentMode.DRAWING) {
+            views.setViewVisibility(R.id.widget_tasks_container, View.GONE)
+            views.setViewVisibility(R.id.widget_counter, View.GONE)
+            val drawingBitmap = decodeDrawingBitmap(noteWithItems?.note?.drawingBase64)
+            if (drawingBitmap != null) {
+                views.setViewVisibility(R.id.widget_body_note, View.GONE)
+                views.setViewVisibility(R.id.widget_drawing_image, View.VISIBLE)
+                views.setImageViewBitmap(R.id.widget_drawing_image, drawingBitmap)
+            } else {
+                views.setViewVisibility(R.id.widget_drawing_image, View.GONE)
+                views.setViewVisibility(R.id.widget_body_note, View.VISIBLE)
+                views.setTextViewText(R.id.widget_body_note, "Touchez pour dessiner au doigt…")
+                views.setTextColor(R.id.widget_body_note, mutedColor)
+                views.setTextViewTextSize(R.id.widget_body_note, TypedValue.COMPLEX_UNIT_SP, bodySize)
+            }
+        } else if (activeMode == ContentMode.NOTE) {
+            views.setViewVisibility(R.id.widget_drawing_image, View.GONE)
             views.setViewVisibility(R.id.widget_tasks_container, View.GONE)
             views.setViewVisibility(R.id.widget_body_note, View.VISIBLE)
             views.setViewVisibility(R.id.widget_counter, View.GONE)
@@ -237,6 +338,7 @@ object NotesWidgetUpdater {
             }
             views.setInt(R.id.widget_body_note, "setMaxLines", maxLines)
         } else {
+            views.setViewVisibility(R.id.widget_drawing_image, View.GONE)
             views.setViewVisibility(R.id.widget_body_note, View.GONE)
             views.setViewVisibility(R.id.widget_tasks_container, View.VISIBLE)
             views.setViewVisibility(R.id.widget_counter, View.VISIBLE)
@@ -356,11 +458,33 @@ abstract class BaseNotesWidgetProvider(private val format: WidgetFormat) : AppWi
             NotesWidgetActions.ACTION_TOGGLE_TASK -> {
                 val noteId = intent.getStringExtra(NotesWidgetActions.EXTRA_NOTE_ID) ?: return
                 val itemId = intent.getStringExtra(NotesWidgetActions.EXTRA_ITEM_ID) ?: return
+                val widgetId = intent.getIntExtra(NotesWidgetActions.EXTRA_WIDGET_ID, -1)
                 val pending = goAsync()
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
+                        if (widgetId != -1) {
+                            NotesWidgetUpdater.revealNavTemporarily(context, widgetId, format)
+                        }
                         val repo = NotesRepository(context)
                         repo.toggleChecklistItem(noteId, itemId)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
+            NotesWidgetActions.ACTION_PREV_NOTE,
+            NotesWidgetActions.ACTION_NEXT_NOTE -> {
+                val widgetId = intent.getIntExtra(NotesWidgetActions.EXTRA_WIDGET_ID, -1)
+                if (widgetId == -1) return
+                val delta = if (intent.action == NotesWidgetActions.ACTION_NEXT_NOTE) 1 else -1
+                val pending = goAsync()
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    try {
+                        NotesWidgetUpdater.revealNavTemporarily(context, widgetId, format)
+                        val repo = NotesRepository(context)
+                        repo.cycleWidgetNote(widgetId, format, delta)
+                        val manager = AppWidgetManager.getInstance(context)
+                        NotesWidgetUpdater.renderWidgetBlocking(context, manager, widgetId, format)
                     } finally {
                         pending.finish()
                     }

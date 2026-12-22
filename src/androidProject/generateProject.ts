@@ -82,6 +82,9 @@ export function buildStudioExportJson(notes: Note[], widgets: WidgetConfig[]): s
       title: n.title,
       content: n.content,
       mode: n.mode,
+      drawingBase64: n.drawingDataUrl
+        ? n.drawingDataUrl.replace(/^data:image\/png;base64,/, '')
+        : null,
       items: n.items.map((item, idx) => ({
         id: item.id,
         text: item.text,
@@ -101,10 +104,21 @@ export function buildStudioExportJson(notes: Note[], widgets: WidgetConfig[]): s
       glass: {
         transparency: w.glass.transparency,
         blur: w.glass.blur,
+        blurSaturation: w.glass.blurSaturation ?? 160,
         glassStyle: w.glass.glassStyle,
+        colorMode: w.glass.colorMode ?? 'GRADIENT',
         glassTintHex: w.glass.glassTintHex,
+        glassTintEndHex: w.glass.glassTintEndHex ?? '#0F2A5E',
+        gradientAngle: w.glass.gradientAngle ?? 140,
         luminousBorder: w.glass.luminousBorder,
         borderIntensity: w.glass.borderIntensity,
+        borderWidthDp: w.glass.borderWidthDp ?? 1.2,
+        iridescent: w.glass.iridescent ?? true,
+        iridescentIntensity: w.glass.iridescentIntensity ?? 38,
+        reflectionEnabled: w.glass.reflectionEnabled ?? true,
+        reflectionIntensity: w.glass.reflectionIntensity ?? 54,
+        grainEnabled: w.glass.grainEnabled ?? false,
+        grainIntensity: w.glass.grainIntensity ?? 20,
         cornerRadiusDp: w.glass.cornerRadiusDp,
         shadowElevation: w.glass.shadowElevation,
         textColorHex: w.glass.textColorHex,

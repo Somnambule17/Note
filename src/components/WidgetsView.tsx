@@ -22,6 +22,8 @@ interface WidgetsViewProps {
   onCustomizeWidget: (widgetId: number) => void;
   onOpenEditor: (noteId: string) => void;
   onToggleTask: (noteId: string, itemId: string) => void;
+  onSwitchWidgetNote: (widgetId: number, direction: 'prev' | 'next') => void;
+  onOpenPopup: (noteId: string | null, widgetId: number) => void;
 }
 
 function getGridSpanClass(format: WidgetFormat): string {
@@ -53,6 +55,8 @@ export function WidgetsView({
   onCustomizeWidget,
   onOpenEditor,
   onToggleTask,
+  onSwitchWidgetNote,
+  onOpenPopup,
 }: WidgetsViewProps) {
   return (
     <div className="space-y-8 animate-panel-in">
@@ -144,20 +148,27 @@ export function WidgetsView({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 auto-rows-[minmax(112px,auto)]">
-          {widgets.map((widget) => (
-            <div key={widget.id} className={`${getGridSpanClass(widget.format)} flex`}>
-              <LiquidGlassWidgetCard
-                widget={widget}
-                note={notes.find((n) => n.id === widget.noteId) || null}
-                renderMode={renderMode}
-                onToggleTask={onToggleTask}
-                onOpenEditor={onOpenEditor}
-                onSelectWidget={onCustomizeWidget}
-                className="w-full h-full"
-              />
-            </div>
-          ))}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 auto-rows-[minmax(128px,auto)]">
+          {widgets.map((widget) => {
+            const wNote = notes.find((n) => n.id === widget.noteId) || null;
+            const wNoteIndex = Math.max(0, notes.findIndex((n) => n.id === wNote?.id));
+            return (
+              <div key={widget.id} className={`${getGridSpanClass(widget.format)} flex`}>
+                <LiquidGlassWidgetCard
+                  widget={widget}
+                  note={wNote}
+                  renderMode={renderMode}
+                  noteIndex={wNoteIndex}
+                  noteCount={notes.length}
+                  onSwitchNote={(dir) => onSwitchWidgetNote(widget.id, dir)}
+                  onToggleTask={onToggleTask}
+                  onOpenEditor={onOpenEditor}
+                  onOpenPopup={onOpenPopup}
+                  className="w-full h-full"
+                />
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -198,7 +209,11 @@ export function WidgetsView({
                       {w.format.replace('x', ' × ')}
                     </td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                      {w.contentMode === 'LIST' ? 'Liste' : 'Note'}
+                      {w.contentMode === 'LIST'
+                        ? 'Liste'
+                        : w.contentMode === 'DRAWING'
+                          ? 'Dessin'
+                          : 'Note'}
                     </td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px] truncate">
                       {linkedNote ? (

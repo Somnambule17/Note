@@ -6,8 +6,14 @@ import {
   Trash2,
   SlidersHorizontal,
 } from 'lucide-react';
-import type { Note, WallpaperTheme, WidgetConfig } from '../types/instants';
+import type {
+  Note,
+  WallpaperTheme,
+  WidgetConfig,
+  WidgetContentMode,
+} from '../types/instants';
 import { countRemainingTasks, formatRelativeTimeFr } from '../utils/glass';
+import { DrawingCanvas } from './DrawingCanvas';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
 
 interface EditorViewProps {
@@ -16,7 +22,7 @@ interface EditorViewProps {
   selectedNoteId: string | null;
   wallpaper: WallpaperTheme;
   onSelectNote: (noteId: string) => void;
-  onCreateNote: (mode: 'NOTE' | 'LIST') => void;
+  onCreateNote: (mode: WidgetContentMode) => void;
   onUpdateNote: (noteId: string, patch: Partial<Note>) => void;
   onAddTask: (noteId: string, text: string) => void;
   onToggleTask: (noteId: string, itemId: string) => void;
@@ -97,7 +103,9 @@ export function EditorView({
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {n.mode === 'LIST'
                     ? `Liste · ${rem} restante${rem > 1 ? 's' : ''}`
-                    : 'Note'}
+                    : n.mode === 'DRAWING'
+                      ? 'Dessin'
+                      : 'Note'}
                 </p>
               </button>
             );
@@ -124,28 +132,26 @@ export function EditorView({
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
-                <button
-                  type="button"
-                  onClick={() => onUpdateNote(activeNote.id, { mode: 'NOTE' })}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                    activeNote.mode === 'NOTE'
-                      ? 'bg-white dark:bg-[#121926] text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Mode note
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdateNote(activeNote.id, { mode: 'LIST' })}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                    activeNote.mode === 'LIST'
-                      ? 'bg-white dark:bg-[#121926] text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Mode liste
-                </button>
+                {(
+                  [
+                    { id: 'NOTE', label: 'Note' },
+                    { id: 'LIST', label: 'Liste' },
+                    { id: 'DRAWING', label: 'Dessin' },
+                  ] as { id: WidgetContentMode; label: string }[]
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onUpdateNote(activeNote.id, { mode: m.id })}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                      activeNote.mode === m.id
+                        ? 'bg-white dark:bg-[#121926] text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
 
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -185,7 +191,14 @@ export function EditorView({
               className="w-full bg-transparent text-2xl font-bold font-display text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none border-b border-transparent focus:border-slate-200 dark:focus:border-slate-700 pb-2"
             />
 
-            {activeNote.mode === 'NOTE' ? (
+            {activeNote.mode === 'DRAWING' ? (
+              <DrawingCanvas
+                value={activeNote.drawingDataUrl}
+                onChange={(drawingDataUrl) =>
+                  onUpdateNote(activeNote.id, { drawingDataUrl })
+                }
+              />
+            ) : activeNote.mode === 'NOTE' ? (
               <textarea
                 value={activeNote.content}
                 onChange={(e) =>

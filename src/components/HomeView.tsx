@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   CheckSquare,
+  PenTool,
   Pin,
   Plus,
   Search,
@@ -8,7 +9,7 @@ import {
   ArrowRight,
   Download,
 } from 'lucide-react';
-import type { Note, WallpaperTheme, WidgetConfig } from '../types/instants';
+import type { Note, WallpaperTheme, WidgetConfig, WidgetContentMode } from '../types/instants';
 import { countRemainingTasks, formatRelativeTimeFr } from '../utils/glass';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
 
@@ -18,7 +19,7 @@ interface HomeViewProps {
   wallpaper: WallpaperTheme;
   onSelectWallpaper: (id: string) => void;
   wallpapers: WallpaperTheme[];
-  onCreateNote: (mode: 'NOTE' | 'LIST') => void;
+  onCreateNote: (mode: WidgetContentMode) => void;
   onOpenNote: (noteId: string) => void;
   onTogglePin: (noteId: string) => void;
   onDeleteNote: (noteId: string) => void;
@@ -44,12 +45,13 @@ export function HomeView({
   onDownloadZip,
 }: HomeViewProps) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'NOTE' | 'LIST' | 'pinned'>('all');
+  const [filter, setFilter] = useState<'all' | 'NOTE' | 'LIST' | 'DRAWING' | 'pinned'>('all');
 
   const filteredNotes = notes
     .filter((note) => {
       if (filter === 'NOTE' && note.mode !== 'NOTE') return false;
       if (filter === 'LIST' && note.mode !== 'LIST') return false;
+      if (filter === 'DRAWING' && note.mode !== 'DRAWING') return false;
       if (filter === 'pinned' && !note.isPinned) return false;
       if (!query.trim()) return true;
       const q = query.toLowerCase();
@@ -217,7 +219,7 @@ export function HomeView({
       <section className="space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Vos notes et listes locales
+            Vos notes, listes et dessins locaux
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -235,6 +237,14 @@ export function HomeView({
             >
               <CheckSquare className="w-3.5 h-3.5" />
               Nouvelle liste
+            </button>
+            <button
+              type="button"
+              onClick={() => onCreateNote('DRAWING')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <PenTool className="w-3.5 h-3.5" />
+              Nouveau dessin
             </button>
           </div>
         </div>
@@ -258,6 +268,7 @@ export function HomeView({
                 { id: 'all', label: 'Tout' },
                 { id: 'NOTE', label: 'Notes' },
                 { id: 'LIST', label: 'Listes' },
+                { id: 'DRAWING', label: 'Dessins' },
                 { id: 'pinned', label: 'Épinglées' },
               ] as const
             ).map((tab) => (
@@ -344,6 +355,20 @@ export function HomeView({
                       <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
                         {note.content.trim() || 'Note vide — cliquez pour écrire.'}
                       </p>
+                    ) : note.mode === 'DRAWING' ? (
+                      note.drawingDataUrl ? (
+                        <div className="h-24 w-full rounded-lg bg-slate-950/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden p-2">
+                          <img
+                            src={note.drawingDataUrl}
+                            alt={note.title || 'Dessin'}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-sm text-slate-400">
+                          Dessin vide — cliquez pour dessiner au doigt.
+                        </p>
+                      )
                     ) : (
                       <div className="space-y-1">
                         {note.items.slice(0, 3).map((item) => (
@@ -367,7 +392,9 @@ export function HomeView({
 
                   {/* Unboxed quiet metadata row */}
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                    <span>{note.mode === 'LIST' ? 'Liste' : 'Note'}</span>
+                    <span>
+                      {note.mode === 'LIST' ? 'Liste' : note.mode === 'DRAWING' ? 'Dessin' : 'Note'}
+                    </span>
                     <span aria-hidden="true">·</span>
                     {note.mode === 'LIST' && (
                       <>

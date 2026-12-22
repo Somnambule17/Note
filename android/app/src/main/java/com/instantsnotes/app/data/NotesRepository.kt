@@ -40,9 +40,14 @@ class NotesRepository(
         content: String,
         mode: ContentMode
     ): NoteEntity {
+        val defaultTitle = when (mode) {
+            ContentMode.LIST -> "Nouvelle liste"
+            ContentMode.DRAWING -> "Nouveau dessin"
+            ContentMode.NOTE -> "Nouvelle note"
+        }
         val entity = NoteEntity(
             id = "note-${UUID.randomUUID()}",
-            title = title.ifBlank { if (mode == ContentMode.LIST) "Nouvelle liste" else "Nouvelle note" },
+            title = title.ifBlank { defaultTitle },
             content = content,
             mode = mode
         )
@@ -96,6 +101,42 @@ class NotesRepository(
         widgetDao.deleteWidgetConfig(appWidgetId)
     }
 
+    suspend fun cycleWidgetNote(
+        appWidgetId: Int,
+        fallbackFormat: com.instantsnotes.app.model.WidgetFormat,
+        delta: Int
+    ): String? {
+        database.seedIfEmpty()
+        val allNotes = noteDao.getAllNotesSnapshot()
+        if (allNotes.isEmpty()) return null
+
+        val existing = widgetDao.getWidgetConfig(appWidgetId)
+        val currentIdx = existing?.noteId?.let { id ->
+            allNotes.indexOfFirst { it.note.id == id }
+        }?.takeIf { it >= 0 } ?: 0
+
+        val nextIdx = (currentIdx + delta + allNotes.size) % allNotes.size
+        val nextNote = allNotes[nextIdx].note
+        val base = existing ?: WidgetConfigEntity.fromModel(
+            WidgetConfig(
+                id = appWidgetId,
+                name = "Widget ${fallbackFormat.label}",
+                format = fallbackFormat,
+                noteId = nextNote.id,
+                contentMode = nextNote.mode,
+                glass = ConfigStore.loadDefaultGlass(context)
+            )
+        )
+        widgetDao.upsertWidgetConfig(
+            base.copy(
+                noteId = nextNote.id,
+                contentMode = nextNote.mode,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return nextNote.id
+    }
+
     suspend fun exportBundleJson(): String {
         val allNotes = noteDao.getAllNotesSnapshot().map { nwi ->
             NoteRecord(
@@ -103,6 +144,7 @@ class NotesRepository(
                 title = nwi.note.title,
                 content = nwi.note.content,
                 mode = nwi.note.mode,
+                drawingBase64 = nwi.note.drawingBase64,
                 items = nwi.sortedItems.map { item ->
                     ChecklistItemRecord(
                         id = item.id,
@@ -131,6 +173,7 @@ class NotesRepository(
                         title = n.title,
                         content = n.content,
                         mode = n.mode,
+                        drawingBase64 = n.drawingBase64,
                         isPinned = n.isPinned,
                         createdAt = n.createdAt,
                         updatedAt = n.updatedAt

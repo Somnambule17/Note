@@ -70,6 +70,7 @@ import com.instantsnotes.app.data.WidgetConfigEntity
 import com.instantsnotes.app.model.AppThemeMode
 import com.instantsnotes.app.model.ContentMode
 import com.instantsnotes.app.model.GlassStyle
+import com.instantsnotes.app.ui.DrawingPad
 import com.instantsnotes.app.widget.GlassWidgetRenderer
 import com.instantsnotes.app.widget.NotesWidgetActions
 import kotlinx.coroutines.launch
@@ -291,7 +292,10 @@ private fun HomeTab(
                 Text("  Note")
             }
             OutlinedButton(onClick = { onCreateNote(ContentMode.LIST) }) {
-                Text("Nouvelle liste")
+                Text("Liste")
+            }
+            OutlinedButton(onClick = { onCreateNote(ContentMode.DRAWING) }) {
+                Text("Dessin")
             }
         }
 
@@ -315,10 +319,10 @@ private fun HomeTab(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(entry.note.title, style = MaterialTheme.typography.titleMedium)
-                            val subtitle = if (entry.note.mode == ContentMode.LIST) {
-                                "${entry.remainingCount} tâche(s) restante(s) · $linked widget(s)"
-                            } else {
-                                entry.note.content.ifBlank { "Note vide" }
+                            val subtitle = when (entry.note.mode) {
+                                ContentMode.LIST -> "${entry.remainingCount} tâche(s) restante(s) · $linked widget(s)"
+                                ContentMode.DRAWING -> "Dessin au doigt · $linked widget(s)"
+                                ContentMode.NOTE -> entry.note.content.ifBlank { "Note vide" }
                             }
                             Text(
                                 text = subtitle,
@@ -379,6 +383,11 @@ private fun EditorTab(
                 onClick = { onSaveNote(note.copy(title = title, content = content, mode = ContentMode.LIST)) },
                 label = { Text("Liste (${noteWithItems.remainingCount})") }
             )
+            FilterChip(
+                selected = note.mode == ContentMode.DRAWING,
+                onClick = { onSaveNote(note.copy(title = title, content = content, mode = ContentMode.DRAWING)) },
+                label = { Text("Dessin") }
+            )
         }
 
         OutlinedTextField(
@@ -403,6 +412,15 @@ private fun EditorTab(
                     .fillMaxWidth()
                     .weight(1f),
                 label = { Text("Texte libre (sauvegarde automatique)") }
+            )
+        } else if (note.mode == ContentMode.DRAWING) {
+            DrawingPad(
+                noteId = note.id,
+                initialBase64 = note.drawingBase64,
+                onDrawingChange = { encoded ->
+                    onSaveNote(note.copy(title = title, content = content, drawingBase64 = encoded))
+                },
+                modifier = Modifier.weight(1f)
             )
         } else {
             Row(
@@ -534,45 +552,91 @@ fun WidgetCustomizerScreen(
         if (active != null) {
             var draft by remember(active.appWidgetId) { mutableStateOf(active) }
             val glass = draft.toModel().glass
-            val bgColor = Color(GlassWidgetRenderer.resolveBaseColor(glass))
+            val startColor = Color(GlassWidgetRenderer.resolveBaseColor(glass))
+            val endColor = Color(
+                if (glass.colorMode.equals("GRADIENT", ignoreCase = true)) {
+                    GlassWidgetRenderer.resolveEndColor(glass)
+                } else {
+                    GlassWidgetRenderer.resolveBaseColor(glass)
+                }
+            )
             val fgColor = Color(
                 GlassWidgetRenderer.parseHexColor(glass.textColorHex, android.graphics.Color.WHITE)
             )
             val alpha = (1f - glass.transparency / 100f).coerceIn(0.08f, 1f)
+            val shape = RoundedCornerShape(glass.cornerRadiusDp.dp)
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp)
-                    .shadow(
-                        (glass.shadowElevation / 6f).dp,
-                        RoundedCornerShape(glass.cornerRadiusDp.dp)
+                    .height(148.dp)
+                    .shadow((glass.shadowElevation / 6f).dp, shape)
+                    .clip(shape)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(
+                                startColor.copy(alpha = (alpha + 0.08f).coerceAtMost(1f)),
+                                endColor.copy(alpha = (alpha - 0.02f).coerceAtLeast(0.08f))
+                            )
+                        )
                     )
-                    .clip(RoundedCornerShape(glass.cornerRadiusDp.dp))
-                    .background(bgColor.copy(alpha = alpha))
                     .then(
                         if (glass.luminousBorder) {
-                            Modifier.border(
-                                1.dp,
-                                Color.White.copy(
-                                    alpha = (glass.borderIntensity / 100f).coerceIn(0.1f, 0.9f)
-                                ),
-                                RoundedCornerShape(glass.cornerRadiusDp.dp)
-                            )
+                            val borderIntensity = (glass.borderIntensity / 100f).coerceIn(0.1f, 0.95f)
+                            val borderBrush = if (glass.iridescent && glass.iridescentIntensity > 0) {
+                                val ir = (glass.iridescentIntensity / 100f).coerceIn(0f, 1f)
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = borderIntensity),
+                                        Color(0xFF60A5FA).copy(alpha = borderIntensity * ir),
+                                        Color(0xFFA78BFA).copy(alpha = borderIntensity * ir * 0.9f),
+                                        Color(0xFF2DD4BF).copy(alpha = borderIntensity * ir * 0.85f),
+                                        Color.White.copy(alpha = borderIntensity * 0.65f)
+                                    )
+                                )
+                            } else {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = borderIntensity),
+                                        Color.White.copy(alpha = borderIntensity * 0.45f)
+                                    )
+                                )
+                            }
+                            Modifier.border(glass.borderWidthDp.coerceIn(0.5f, 3f).dp, borderBrush, shape)
                         } else {
                             Modifier
                         }
                     )
-                    .padding(16.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (glass.reflectionEnabled && glass.reflectionIntensity > 0) {
+                    val sheenAlpha = (glass.reflectionIntensity / 100f) *
+                        if (glass.glassStyle == GlassStyle.LIGHT) 0.42f else 0.22f
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = sheenAlpha),
+                                        Color.White.copy(alpha = sheenAlpha * 0.25f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = notes.find { it.note.id == draft.noteId }?.note?.title ?: draft.name,
                         color = fgColor,
                         fontSize = glass.textSizeSp.sp
                     )
                     Text(
-                        text = "Transparence ${draft.transparency}% · Flou ${draft.blur}% · Rayon ${draft.cornerRadiusDp}dp",
+                        text = "Transparence ${draft.transparency}% · Saturation ${draft.blurSaturation}% · Rayon ${draft.cornerRadiusDp}dp",
                         color = fgColor.copy(alpha = 0.78f),
                         fontSize = 12.sp
                     )
@@ -597,12 +661,85 @@ fun WidgetCustomizerScreen(
                 }
             }
 
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !draft.colorMode.equals("GRADIENT", ignoreCase = true),
+                    onClick = { draft = draft.copy(colorMode = "SOLID") },
+                    label = { Text("Unie") }
+                )
+                FilterChip(
+                    selected = draft.colorMode.equals("GRADIENT", ignoreCase = true),
+                    onClick = { draft = draft.copy(colorMode = "GRADIENT") },
+                    label = { Text("Dégradé") }
+                )
+            }
+
             GlassSliderRow("Transparence", draft.transparency, 0f..100f, "%") {
                 draft = draft.copy(transparency = it)
             }
-            GlassSliderRow("Flou / reflet spéculaire", draft.blur, 0f..100f, "%") {
+            GlassSliderRow("Flou optique", draft.blur, 0f..100f, "%") {
                 draft = draft.copy(blur = it)
             }
+            GlassSliderRow("Saturation du verre", draft.blurSaturation, 80f..220f, "%") {
+                draft = draft.copy(blurSaturation = it)
+            }
+            if (draft.colorMode.equals("GRADIENT", ignoreCase = true)) {
+                GlassSliderRow("Angle du dégradé", draft.gradientAngle, 0f..360f, "°") {
+                    draft = draft.copy(gradientAngle = it)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Reflet spéculaire")
+                Switch(
+                    checked = draft.reflectionEnabled,
+                    onCheckedChange = { draft = draft.copy(reflectionEnabled = it) }
+                )
+            }
+            if (draft.reflectionEnabled) {
+                GlassSliderRow("Intensité du reflet", draft.reflectionIntensity, 0f..100f, "%") {
+                    draft = draft.copy(reflectionIntensity = it)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Lueur irisée (prisme)")
+                Switch(
+                    checked = draft.iridescent,
+                    onCheckedChange = { draft = draft.copy(iridescent = it) }
+                )
+            }
+            if (draft.iridescent) {
+                GlassSliderRow("Intensité irisée", draft.iridescentIntensity, 0f..100f, "%") {
+                    draft = draft.copy(iridescentIntensity = it)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Micro-grain givré")
+                Switch(
+                    checked = draft.grainEnabled,
+                    onCheckedChange = { draft = draft.copy(grainEnabled = it) }
+                )
+            }
+            if (draft.grainEnabled) {
+                GlassSliderRow("Finesse du grain", draft.grainIntensity, 0f..100f, "%") {
+                    draft = draft.copy(grainIntensity = it)
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -614,8 +751,10 @@ fun WidgetCustomizerScreen(
                     onCheckedChange = { draft = draft.copy(luminousBorder = it) }
                 )
             }
-            GlassSliderRow("Intensité bordure", draft.borderIntensity, 0f..100f, "%") {
-                draft = draft.copy(borderIntensity = it)
+            if (draft.luminousBorder) {
+                GlassSliderRow("Intensité bordure", draft.borderIntensity, 0f..100f, "%") {
+                    draft = draft.copy(borderIntensity = it)
+                }
             }
             GlassSliderRow("Arrondis", draft.cornerRadiusDp, 0f..32f, "dp") {
                 draft = draft.copy(cornerRadiusDp = it)

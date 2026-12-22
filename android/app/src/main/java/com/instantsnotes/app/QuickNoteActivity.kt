@@ -10,22 +10,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,50 +44,97 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.instantsnotes.app.data.NoteWithItems
 import com.instantsnotes.app.data.NotesRepository
 import com.instantsnotes.app.model.ContentMode
+import com.instantsnotes.app.ui.DrawingPad
 import com.instantsnotes.app.widget.NotesWidgetActions
+import com.instantsnotes.app.widget.NotesWidgetUpdater
 import kotlinx.coroutines.launch
 
 /**
- * Popup translucide d'édition rapide déclenchée directement depuis un widget,
- * reprenant le pattern de DayDetailActivity.kt dans Somnambule17/Instants.
+ * Grande fenêtre popup lisible ouverte directement au clic sur un widget :
+ * - Navigation ‹ / › entre toutes les notes sans quitter la popup.
+ * - Édition spacieuse en grand format (titre 22sp, texte 16sp).
+ * - Bascule directe entre Texte libre et Liste cochable.
+ * - Sauvegarde locale immédiate et synchronisation du widget.
  */
 class QuickNoteActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val noteId = intent.getStringExtra(NotesWidgetActions.EXTRA_NOTE_ID)
+        val initialNoteId = intent.getStringExtra(NotesWidgetActions.EXTRA_NOTE_ID)
+        val widgetId = intent.getIntExtra(NotesWidgetActions.EXTRA_WIDGET_ID, -1)
         val repo = NotesRepository(this)
 
         setContent {
             val scope = rememberCoroutineScope()
-            var loaded by remember { mutableStateOf<NoteWithItems?>(null) }
+            var allNotes by remember { mutableStateOf<List<NoteWithItems>>(emptyList()) }
+            var currentIndex by remember { mutableIntStateOf(0) }
             var title by remember { mutableStateOf("") }
             var content by remember { mutableStateOf("") }
+            var drawingBase64 by remember { mutableStateOf<String?>(null) }
             var newTask by remember { mutableStateOf("") }
 
-            suspend fun reload() {
-                repo.ensureSeeded()
-                val target = if (noteId != null) {
-                    repo.getNoteWithItems(noteId)
-                } else {
-                    repo.getAllNotesSnapshot().firstOrNull()
-                }
-                loaded = target
+            fun applyNote(target: NoteWithItems?) {
                 if (target != null) {
                     title = target.note.title
                     content = target.note.content
+                    drawingBase64 = target.note.drawingBase64
                 }
             }
 
-            LaunchedEffect(noteId) {
+            suspend fun reload(keepNoteId: String? = null) {
+                repo.ensureSeeded()
+                val list = repo.getAllNotesSnapshot()
+                allNotes = list
+                if (list.isEmpty()) return
+                val lookupId = keepNoteId ?: initialNoteId
+                val idx = lookupId?.let { id ->
+                    list.indexOfFirst { it.note.id == id }
+                }?.takeIf { it >= 0 } ?: 0
+                currentIndex = idx
+                applyNote(list[idx])
+            }
+
+            suspend fun syncWidgetToNote(note: NoteWithItems) {
+                if (widgetId != -1) {
+                    val existing = repo.getWidgetConfig(widgetId)
+                    val fmt = existing?.format ?: com.instantsnotes.app.model.WidgetFormat.W2X2
+                    NotesWidgetUpdater.revealNavTemporarily(this@QuickNoteActivity, widgetId, fmt)
+                    if (existing != null) {
+                        repo.saveWidgetConfig(
+                            existing.copy(
+                                noteId = note.note.id,
+                                contentMode = note.note.mode
+                            )
+                        )
+                    } else {
+                        NotesWidgetUpdater.updateWidget(this@QuickNoteActivity, widgetId)
+                    }
+                }
+            }
+
+            LaunchedEffect(Unit) {
                 reload()
             }
 
-            MaterialTheme {
+            val current = allNotes.getOrNull(currentIndex)
+
+            val popupColors = darkColorScheme(
+                primary = Color(0xFF60A5FA),
+                onPrimary = Color(0xFF0B1018),
+                surface = Color(0xFF101724),
+                onSurface = Color(0xFFF1F5F9),
+                surfaceVariant = Color(0xFF1A2436),
+                onSurfaceVariant = Color(0xFF94A3B8)
+            )
+
+            MaterialTheme(colorScheme = popupColors) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -85,126 +143,298 @@ class QuickNoteActivity : ComponentActivity() {
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() }
                         ) { finish() }
-                        .padding(20.dp),
+                        .padding(horizontal = 12.dp, vertical = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(26.dp),
-                        tonalElevation = 8.dp,
-                        shadowElevation = 16.dp,
+                        shape = RoundedCornerShape(28.dp),
+                        tonalElevation = 10.dp,
+                        shadowElevation = 24.dp,
+                        color = Color(0xF5101724),
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxWidth(0.96f)
+                            .fillMaxHeight(0.80f)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() }
-                            ) { /* Empêche la fermeture sur tap intérieur */ }
+                            ) { /* Garde la popup ouverte sur tap intérieur */ }
                     ) {
-                        val current = loaded
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = current?.note?.title ?: "Édition rapide",
-                                style = MaterialTheme.typography.titleLarge
-                            )
-
-                            if (current != null && current.note.mode == ContentMode.LIST) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    OutlinedTextField(
-                                        value = newTask,
-                                        onValueChange = { newTask = it },
-                                        modifier = Modifier.weight(1f),
-                                        singleLine = true,
-                                        label = { Text("Nouvelle tâche") }
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // Barre supérieure : switch ‹ 1/N › + Note/Liste + Fermer
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                if (allNotes.size > 1) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = {
+                                            val nextIdx = (currentIndex - 1 + allNotes.size) % allNotes.size
+                                            currentIndex = nextIdx
+                                            val target = allNotes[nextIdx]
+                                            applyNote(target)
+                                            scope.launch { syncWidgetToNote(target) }
+                                        }) {
+                                            Text("‹", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Text(
+                                            text = "${currentIndex + 1}/${allNotes.size}",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        TextButton(onClick = {
+                                            val nextIdx = (currentIndex + 1) % allNotes.size
+                                            currentIndex = nextIdx
+                                            val target = allNotes[nextIdx]
+                                            applyNote(target)
+                                            scope.launch { syncWidgetToNote(target) }
+                                        }) {
+                                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Instants Notes",
+                                        style = MaterialTheme.typography.titleMedium
                                     )
-                                    Button(onClick = {
-                                        val txt = newTask
-                                        newTask = ""
-                                        scope.launch {
-                                            repo.addChecklistItem(
-                                                current.note.id,
-                                                txt,
-                                                current.items.size
-                                            )
-                                            reload()
-                                        }
-                                    }) {
-                                        Text("+")
-                                    }
                                 }
 
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 260.dp)
-                                ) {
-                                    items(current.sortedItems, key = { it.id }) { item ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(
-                                                checked = item.isDone,
-                                                onCheckedChange = {
-                                                    scope.launch {
-                                                        repo.toggleChecklistItem(
-                                                            current.note.id,
-                                                            item.id
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (current != null) {
+                                        FilterChip(
+                                            selected = current.note.mode == ContentMode.NOTE,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.saveNote(
+                                                        current.note.copy(
+                                                            title = title.ifBlank { "Sans titre" },
+                                                            content = content,
+                                                            mode = ContentMode.NOTE
                                                         )
-                                                        reload()
-                                                    }
+                                                    )
+                                                    reload(current.note.id)
                                                 }
-                                            )
-                                            Text(
-                                                text = item.text,
-                                                textDecoration = if (item.isDone) {
-                                                    TextDecoration.LineThrough
-                                                } else {
-                                                    TextDecoration.None
+                                            },
+                                            label = { Text("Note") }
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        FilterChip(
+                                            selected = current.note.mode == ContentMode.LIST,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.saveNote(
+                                                        current.note.copy(
+                                                            title = title.ifBlank { "Sans titre" },
+                                                            content = content,
+                                                            drawingBase64 = drawingBase64,
+                                                            mode = ContentMode.LIST
+                                                        )
+                                                    )
+                                                    reload(current.note.id)
                                                 }
-                                            )
-                                        }
+                                            },
+                                            label = { Text("Liste") }
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        FilterChip(
+                                            selected = current.note.mode == ContentMode.DRAWING,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.saveNote(
+                                                        current.note.copy(
+                                                            title = title.ifBlank { "Sans titre" },
+                                                            content = content,
+                                                            drawingBase64 = drawingBase64,
+                                                            mode = ContentMode.DRAWING
+                                                        )
+                                                    )
+                                                    reload(current.note.id)
+                                                }
+                                            },
+                                            label = { Text("Dessin") }
+                                        )
+                                    }
+                                    IconButton(onClick = { finish() }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Fermer")
                                     }
                                 }
-                            } else if (current != null) {
-                                OutlinedTextField(
-                                    value = title,
-                                    onValueChange = { title = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    label = { Text("Titre") }
-                                )
-                                OutlinedTextField(
-                                    value = content,
-                                    onValueChange = { content = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minLines = 4,
-                                    maxLines = 8,
-                                    label = { Text("Contenu") }
-                                )
                             }
 
+                            HorizontalDivider(color = Color(0xFF1F2B3F))
+
+                            // Corps spacieux et très lisible
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                if (current != null) {
+                                    OutlinedTextField(
+                                        value = title,
+                                        onValueChange = { title = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        label = { Text("Titre") }
+                                    )
+
+                                    if (current.note.mode == ContentMode.LIST) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedTextField(
+                                                value = newTask,
+                                                onValueChange = { newTask = it },
+                                                modifier = Modifier.weight(1f),
+                                                singleLine = true,
+                                                textStyle = TextStyle(fontSize = 15.sp),
+                                                label = { Text("Ajouter une tâche") }
+                                            )
+                                            Button(onClick = {
+                                                val txt = newTask.trim()
+                                                if (txt.isNotEmpty()) {
+                                                    newTask = ""
+                                                    scope.launch {
+                                                        repo.addChecklistItem(
+                                                            current.note.id,
+                                                            txt,
+                                                            current.items.size
+                                                        )
+                                                        reload(current.note.id)
+                                                    }
+                                                }
+                                            }) {
+                                                Text("+", fontSize = 18.sp)
+                                            }
+                                        }
+
+                                        LazyColumn(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            items(current.sortedItems, key = { it.id }) { item ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Checkbox(
+                                                        checked = item.isDone,
+                                                        onCheckedChange = {
+                                                            scope.launch {
+                                                                repo.toggleChecklistItem(
+                                                                    current.note.id,
+                                                                    item.id
+                                                                )
+                                                                reload(current.note.id)
+                                                            }
+                                                        }
+                                                    )
+                                                    Text(
+                                                        text = item.text,
+                                                        fontSize = 16.sp,
+                                                        modifier = Modifier.weight(1f),
+                                                        color = if (item.isDone) {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        },
+                                                        textDecoration = if (item.isDone) {
+                                                            TextDecoration.LineThrough
+                                                        } else {
+                                                            TextDecoration.None
+                                                        }
+                                                    )
+                                                    IconButton(onClick = {
+                                                        scope.launch {
+                                                            repo.deleteChecklistItem(
+                                                                current.note.id,
+                                                                item.id
+                                                            )
+                                                            reload(current.note.id)
+                                                        }
+                                                    }) {
+                                                        Icon(
+                                                            Icons.Default.Delete,
+                                                            contentDescription = "Retirer",
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (current.note.mode == ContentMode.DRAWING) {
+                                        DrawingPad(
+                                            noteId = current.note.id,
+                                            initialBase64 = drawingBase64,
+                                            onDrawingChange = { encoded ->
+                                                drawingBase64 = encoded
+                                                scope.launch {
+                                                    repo.saveNote(
+                                                        current.note.copy(
+                                                            title = title.ifBlank { "Sans titre" },
+                                                            content = content,
+                                                            drawingBase64 = encoded
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else {
+                                        OutlinedTextField(
+                                            value = content,
+                                            onValueChange = { content = it },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                            textStyle = TextStyle(
+                                                fontSize = 16.sp,
+                                                lineHeight = 25.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            label = { Text("Contenu de la note") }
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = Color(0xFF1F2B3F))
+
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TextButton(onClick = { finish() }) {
                                     Text("Fermer")
                                 }
-                                if (current != null && current.note.mode == ContentMode.NOTE) {
+                                if (current != null) {
                                     Button(onClick = {
                                         scope.launch {
                                             repo.saveNote(
                                                 current.note.copy(
                                                     title = title.ifBlank { "Sans titre" },
-                                                    content = content
+                                                    content = content,
+                                                    drawingBase64 = drawingBase64
                                                 )
                                             )
+                                            syncWidgetToNote(current)
                                             finish()
                                         }
                                     }) {

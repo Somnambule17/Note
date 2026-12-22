@@ -37,7 +37,8 @@ enum class WidgetFormat(val label: String, val cols: Int, val rows: Int) {
 @Serializable
 enum class ContentMode {
     NOTE,
-    LIST
+    LIST,
+    DRAWING
 }
 
 @Serializable
@@ -58,10 +59,21 @@ enum class AppThemeMode {
 data class GlassConfig(
     val transparency: Int = 36,
     val blur: Int = 72,
+    val blurSaturation: Int = 160,
     val glassStyle: GlassStyle = GlassStyle.DARK,
-    val glassTintHex: String = "#0F172A",
+    val colorMode: String = "GRADIENT",
+    val glassTintHex: String = "#152036",
+    val glassTintEndHex: String = "#070B14",
+    val gradientAngle: Int = 140,
     val luminousBorder: Boolean = true,
     val borderIntensity: Int = 62,
+    val borderWidthDp: Float = 1.2f,
+    val iridescent: Boolean = true,
+    val iridescentIntensity: Int = 38,
+    val reflectionEnabled: Boolean = true,
+    val reflectionIntensity: Int = 54,
+    val grainEnabled: Boolean = false,
+    val grainIntensity: Int = 20,
     val cornerRadiusDp: Int = 24,
     val shadowElevation: Int = 48,
     val textColorHex: String = "#F8FAFC",
@@ -82,6 +94,7 @@ data class NoteRecord(
     val title: String,
     val content: String = "",
     val mode: ContentMode = ContentMode.NOTE,
+    val drawingBase64: String? = null,
     val items: List<ChecklistItemRecord> = emptyList(),
     val isPinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),

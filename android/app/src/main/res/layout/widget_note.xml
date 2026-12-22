@@ -18,35 +18,90 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="12dp"
+        android:padding="10dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/widget_compact_primary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:gravity="center"
-            android:maxLines="2"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_compact_secondary"
-            android:layout_width="wrap_content"
+            <ImageView
+                android:id="@+id/widget_compact_drawing"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/app_name"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_compact_primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="2"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_compact_secondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="#CCFFFFFF"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_compact_nav_row"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="#CCFFFFFF"
-            android:textSize="11sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_compact_prev"
+                android:layout_width="24dp"
+                android:layout_height="20dp"
+                android:gravity="center"
+                android:text="‹"
+                android:textColor="#E6FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_compact_index"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="#B8FFFFFF"
+                android:textSize="9sp" />
+
+            <TextView
+                android:id="@+id/widget_compact_next"
+                android:layout_width="24dp"
+                android:layout_height="20dp"
+                android:gravity="center"
+                android:text="›"
+                android:textColor="#E6FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Formats 2 × 1, 2 × 2, 4 × 2, 4 × 4 -->
     <LinearLayout
+        android:id="@+id/widget_full_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:id="@+id/widget_header_row"
@@ -78,18 +133,28 @@
                 android:id="@+id/widget_action_edit"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:padding="2dp"
-                android:text="✎"
+                android:layout_marginStart="8dp"
+                android:padding="4dp"
+                android:text="⤢"
                 android:textColor="#CCFFFFFF"
                 android:textSize="13sp" />
         </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_drawing_image"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/app_name"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_body_note"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:lineSpacingMultiplier="1.22"
@@ -100,7 +165,7 @@
             android:id="@+id/widget_tasks_container"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:layout_weight="1"
             android:orientation="vertical"
             android:visibility="gone">
@@ -176,6 +241,48 @@
                 android:maxLines="1"
                 android:paddingVertical="3dp"
                 android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Barre de navigation gauche / droite entre notes (sans ouvrir l'app) -->
+        <LinearLayout
+            android:id="@+id/widget_nav_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_nav_prev"
+                android:layout_width="32dp"
+                android:layout_height="24dp"
+                android:background="#26FFFFFF"
+                android:gravity="center"
+                android:text="‹"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_nav_index"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="#C8FFFFFF"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/widget_nav_next"
+                android:layout_width="32dp"
+                android:layout_height="24dp"
+                android:background="#26FFFFFF"
+                android:gravity="center"
+                android:text="›"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
