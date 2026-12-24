@@ -160,15 +160,9 @@ export default function App() {
 
   const handleCreateNote = (mode: WidgetContentMode, stayInAtelier = false) => {
     const now = Date.now();
-    const defaultTitle =
-      mode === 'LIST'
-        ? 'Nouvelle liste'
-        : mode === 'DRAWING'
-          ? 'Nouveau dessin'
-          : 'Nouvelle note';
     const newNote: Note = {
       id: `note-${now}`,
-      title: defaultTitle,
+      title: '',
       content: '',
       mode,
       items: [],

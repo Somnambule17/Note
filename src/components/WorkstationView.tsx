@@ -17,7 +17,7 @@ import type {
   WidgetContentMode,
   WidgetFormat,
 } from '../types/instants';
-import { countRemainingTasks, estimateGlassContrast } from '../utils/glass';
+import { countRemainingTasks, estimateGlassContrast, getNoteDisplayLabel } from '../utils/glass';
 import { DrawingCanvas } from './DrawingCanvas';
 import { GlassEffectsInspector } from './GlassEffectsInspector';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
@@ -218,7 +218,7 @@ export const WorkstationView = memo(function WorkstationView({
                               : w.contentMode === 'DRAWING'
                                 ? 'Dessin'
                                 : 'Note'}{' '}
-                            · {linked ? linked.title : 'Sans note'}
+                            · {linked ? getNoteDisplayLabel(linked, 18) : 'Sans note'}
                           </p>
                         </div>
                         <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 shrink-0">
@@ -342,7 +342,7 @@ export const WorkstationView = memo(function WorkstationView({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                            {n.title || 'Sans titre'}
+                            {getNoteDisplayLabel(n, 24)}
                           </p>
                           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                             {n.mode === 'LIST'
@@ -691,7 +691,7 @@ export const WorkstationView = memo(function WorkstationView({
                   <option value="">Aucune note</option>
                   {notes.map((n) => (
                     <option key={n.id} value={n.id}>
-                      {n.title} ({n.mode === 'LIST' ? 'Liste' : n.mode === 'DRAWING' ? 'Dessin' : 'Note'})
+                      {getNoteDisplayLabel(n, 26)} ({n.mode === 'LIST' ? 'Liste' : n.mode === 'DRAWING' ? 'Dessin' : 'Note'})
                     </option>
                   ))}
                 </select>
@@ -724,16 +724,6 @@ export const WorkstationView = memo(function WorkstationView({
                       </button>
                     ))}
                   </div>
-
-                  <input
-                    type="text"
-                    value={activeNote.title}
-                    onChange={(e) =>
-                      onUpdateNote(activeNote.id, { title: e.target.value })
-                    }
-                    placeholder="Titre de la note"
-                    className="w-full px-3 py-2 text-sm font-semibold rounded-lg bg-slate-50 dark:bg-[#161E2C] border border-slate-200 dark:border-[#243044] text-slate-900 dark:text-slate-100"
-                  />
 
                   {activeNote.mode === 'DRAWING' ? (
                     <DrawingCanvas

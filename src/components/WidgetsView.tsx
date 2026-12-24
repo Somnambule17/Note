@@ -6,6 +6,7 @@ import type {
   WidgetConfig,
   WidgetFormat,
 } from '../types/instants';
+import { getNoteDisplayLabel } from '../utils/glass';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
 
 interface WidgetsViewProps {
@@ -222,7 +223,7 @@ export function WidgetsView({
                           onClick={() => onOpenEditor(linkedNote.id)}
                           className="hover:underline text-left cursor-pointer"
                         >
-                          {linkedNote.title}
+                          {getNoteDisplayLabel(linkedNote, 28)}
                         </button>
                       ) : (
                         <span className="text-slate-400">Non liée</span>

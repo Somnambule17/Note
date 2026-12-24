@@ -56,7 +56,6 @@ export function HomeView({
       if (!query.trim()) return true;
       const q = query.toLowerCase();
       return (
-        note.title.toLowerCase().includes(q) ||
         note.content.toLowerCase().includes(q) ||
         note.items.some((i) => i.text.toLowerCase().includes(q))
       );
@@ -257,7 +256,7 @@ export function HomeView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher un titre, un texte ou une tâche…"
+              placeholder="Rechercher un texte ou une tâche…"
               className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-white dark:bg-[#121926] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F5CE0]/30 dark:focus:ring-[#4C8DFF]/30"
             />
           </div>
@@ -316,78 +315,74 @@ export function HomeView({
                   onClick={() => onOpenNote(note.id)}
                   className="group rounded-xl bg-white dark:bg-[#121926] border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                        {note.title || 'Sans titre'}
-                      </h3>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onTogglePin(note.id);
-                          }}
-                          aria-label={note.isPinned ? 'Désépingler' : 'Épingler'}
-                          className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                            note.isPinned
-                              ? 'text-[#0F5CE0] dark:text-[#4C8DFF] bg-blue-50 dark:bg-blue-950/40'
-                              : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                          }`}
-                        >
-                          <Pin className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteNote(note.id);
-                          }}
-                          aria-label="Supprimer la note"
-                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {note.mode === 'NOTE' ? (
-                      <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                        {note.content.trim() || 'Note vide — cliquez pour écrire.'}
-                      </p>
-                    ) : note.mode === 'DRAWING' ? (
-                      note.drawingDataUrl ? (
-                        <div className="h-24 w-full rounded-lg bg-slate-950/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden p-2">
-                          <img
-                            src={note.drawingDataUrl}
-                            alt={note.title || 'Dessin'}
-                            className="max-h-full max-w-full object-contain"
-                          />
-                        </div>
-                      ) : (
-                        <p className="text-sm text-slate-400">
-                          Dessin vide — cliquez pour dessiner au doigt.
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      {note.mode === 'NOTE' ? (
+                        <p className="text-sm text-slate-700 dark:text-slate-200 line-clamp-3 leading-relaxed">
+                          {note.content.trim() || 'Note vide — cliquez pour écrire.'}
                         </p>
-                      )
-                    ) : (
-                      <div className="space-y-1">
-                        {note.items.slice(0, 3).map((item) => (
-                          <div
-                            key={item.id}
-                            className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400"
-                          >
-                            <span
-                              className={`truncate ${item.isDone ? 'line-through opacity-60' : ''}`}
-                            >
-                              {item.isDone ? '✓' : '○'} {item.text}
-                            </span>
+                      ) : note.mode === 'DRAWING' ? (
+                        note.drawingDataUrl ? (
+                          <div className="h-24 w-full rounded-lg bg-slate-950/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-center overflow-hidden p-2">
+                            <img
+                              src={note.drawingDataUrl}
+                              alt="Dessin"
+                              className="max-h-full max-w-full object-contain"
+                            />
                           </div>
-                        ))}
-                        {note.items.length === 0 && (
-                          <p className="text-sm text-slate-400">Liste vide — cliquez pour ajouter des tâches.</p>
-                        )}
-                      </div>
-                    )}
+                        ) : (
+                          <p className="text-sm text-slate-400">
+                            Dessin vide — cliquez pour dessiner au doigt.
+                          </p>
+                        )
+                      ) : (
+                        <div className="space-y-1">
+                          {note.items.slice(0, 3).map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <span
+                                className={`truncate ${item.isDone ? 'line-through opacity-60' : ''}`}
+                              >
+                                {item.isDone ? '✓' : '○'} {item.text}
+                              </span>
+                            </div>
+                          ))}
+                          {note.items.length === 0 && (
+                            <p className="text-sm text-slate-400">Liste vide — cliquez pour ajouter des tâches.</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTogglePin(note.id);
+                        }}
+                        aria-label={note.isPinned ? 'Désépingler' : 'Épingler'}
+                        className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                          note.isPinned
+                            ? 'text-[#0F5CE0] dark:text-[#4C8DFF] bg-blue-50 dark:bg-blue-950/40'
+                            : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <Pin className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteNote(note.id);
+                        }}
+                        aria-label="Supprimer"
+                        className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Unboxed quiet metadata row */}

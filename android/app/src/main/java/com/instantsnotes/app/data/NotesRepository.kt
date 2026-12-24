@@ -40,14 +40,9 @@ class NotesRepository(
         content: String,
         mode: ContentMode
     ): NoteEntity {
-        val defaultTitle = when (mode) {
-            ContentMode.LIST -> "Nouvelle liste"
-            ContentMode.DRAWING -> "Nouveau dessin"
-            ContentMode.NOTE -> "Nouvelle note"
-        }
         val entity = NoteEntity(
             id = "note-${UUID.randomUUID()}",
-            title = title.ifBlank { defaultTitle },
+            title = title,
             content = content,
             mode = mode
         )

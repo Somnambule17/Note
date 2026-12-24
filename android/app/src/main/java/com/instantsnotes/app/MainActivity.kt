@@ -70,6 +70,7 @@ import com.instantsnotes.app.data.WidgetConfigEntity
 import com.instantsnotes.app.model.AppThemeMode
 import com.instantsnotes.app.model.ContentMode
 import com.instantsnotes.app.model.GlassStyle
+import com.instantsnotes.app.ui.ColorWheelPaletteRow
 import com.instantsnotes.app.ui.DrawingPad
 import com.instantsnotes.app.widget.GlassWidgetRenderer
 import com.instantsnotes.app.widget.NotesWidgetActions
@@ -266,8 +267,8 @@ private fun HomeTab(
     var query by remember { mutableStateOf("") }
     val filtered = notes.filter { entry ->
         query.isBlank() ||
-            entry.note.title.contains(query, ignoreCase = true) ||
-            entry.note.content.contains(query, ignoreCase = true)
+            entry.note.content.contains(query, ignoreCase = true) ||
+            entry.items.any { it.text.contains(query, ignoreCase = true) }
     }
 
     Column(
@@ -318,16 +319,27 @@ private fun HomeTab(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(entry.note.title, style = MaterialTheme.typography.titleMedium)
-                            val subtitle = when (entry.note.mode) {
-                                ContentMode.LIST -> "${entry.remainingCount} tâche(s) restante(s) · $linked widget(s)"
-                                ContentMode.DRAWING -> "Dessin au doigt · $linked widget(s)"
+                            val primaryText = when (entry.note.mode) {
+                                ContentMode.LIST -> entry.sortedItems.firstOrNull { !it.isDone }?.text
+                                    ?: entry.sortedItems.firstOrNull()?.text
+                                    ?: "Liste vide"
+                                ContentMode.DRAWING -> "Dessin au doigt"
                                 ContentMode.NOTE -> entry.note.content.ifBlank { "Note vide" }
                             }
                             Text(
-                                text = subtitle,
+                                text = primaryText,
                                 maxLines = 2,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            val subtitle = when (entry.note.mode) {
+                                ContentMode.LIST -> "Liste · ${entry.remainingCount} tâche(s) restante(s) · $linked widget(s)"
+                                ContentMode.DRAWING -> "Dessin · $linked widget(s)"
+                                ContentMode.NOTE -> "Note · $linked widget(s)"
+                            }
+                            Text(
+                                text = subtitle,
+                                maxLines = 1,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -357,12 +369,10 @@ private fun EditorTab(
     }
 
     val note = noteWithItems.note
-    var title by remember(note.id) { mutableStateOf(note.title) }
     var content by remember(note.id) { mutableStateOf(note.content) }
     var newTask by remember(note.id) { mutableStateOf("") }
 
-    LaunchedEffect(note.title, note.content) {
-        title = note.title
+    LaunchedEffect(note.content) {
         content = note.content
     }
 
@@ -375,38 +385,27 @@ private fun EditorTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = note.mode == ContentMode.NOTE,
-                onClick = { onSaveNote(note.copy(title = title, content = content, mode = ContentMode.NOTE)) },
+                onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.NOTE)) },
                 label = { Text("Note") }
             )
             FilterChip(
                 selected = note.mode == ContentMode.LIST,
-                onClick = { onSaveNote(note.copy(title = title, content = content, mode = ContentMode.LIST)) },
+                onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.LIST)) },
                 label = { Text("Liste (${noteWithItems.remainingCount})") }
             )
             FilterChip(
                 selected = note.mode == ContentMode.DRAWING,
-                onClick = { onSaveNote(note.copy(title = title, content = content, mode = ContentMode.DRAWING)) },
+                onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.DRAWING)) },
                 label = { Text("Dessin") }
             )
         }
-
-        OutlinedTextField(
-            value = title,
-            onValueChange = {
-                title = it
-                onSaveNote(note.copy(title = it, content = content))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Titre") }
-        )
 
         if (note.mode == ContentMode.NOTE) {
             OutlinedTextField(
                 value = content,
                 onValueChange = {
                     content = it
-                    onSaveNote(note.copy(title = title, content = it))
+                    onSaveNote(note.copy(content = it))
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -418,7 +417,7 @@ private fun EditorTab(
                 noteId = note.id,
                 initialBase64 = note.drawingBase64,
                 onDrawingChange = { encoded ->
-                    onSaveNote(note.copy(title = title, content = content, drawingBase64 = encoded))
+                    onSaveNote(note.copy(content = content, drawingBase64 = encoded))
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -630,8 +629,16 @@ fun WidgetCustomizerScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val previewEntry = notes.find { it.note.id == draft.noteId }
+                    val previewText = when (previewEntry?.note?.mode) {
+                        ContentMode.LIST -> "${previewEntry.remainingCount} tâche(s) restante(s)"
+                        ContentMode.DRAWING -> "Dessin au doigt"
+                        ContentMode.NOTE -> previewEntry.note.content.ifBlank { "Aperçu de votre note" }
+                        null -> draft.name
+                    }
                     Text(
-                        text = notes.find { it.note.id == draft.noteId }?.note?.title ?: draft.name,
+                        text = previewText,
+                        maxLines = 2,
                         color = fgColor,
                         fontSize = glass.textSizeSp.sp
                     )
@@ -671,6 +678,39 @@ fun WidgetCustomizerScreen(
                     selected = draft.colorMode.equals("GRADIENT", ignoreCase = true),
                     onClick = { draft = draft.copy(colorMode = "GRADIENT") },
                     label = { Text("Dégradé") }
+                )
+            }
+
+            ColorWheelPaletteRow(
+                label = if (draft.colorMode.equals("GRADIENT", ignoreCase = true)) {
+                    "Couleur départ (arrière-plan)"
+                } else {
+                    "Couleur d'arrière-plan"
+                },
+                hexValue = if (draft.glassStyle == GlassStyle.LIGHT) "#FFFFFF" else draft.glassTintHex,
+                swatches = listOf("#FFFFFF", "#0F172A", "#1D4ED8", "#0D9488", "#4F46E5", "#BE123C", "#B45309"),
+                onColorChange = { hex ->
+                    draft = draft.copy(
+                        glassTintHex = hex,
+                        glassStyle = if (draft.glassStyle == GlassStyle.LIGHT && !hex.equals("#FFFFFF", true)) {
+                            GlassStyle.TINTED
+                        } else {
+                            draft.glassStyle
+                        }
+                    )
+                }
+            )
+            if (draft.colorMode.equals("GRADIENT", ignoreCase = true)) {
+                ColorWheelPaletteRow(
+                    label = "Couleur d'arrivée",
+                    hexValue = draft.glassTintEndHex,
+                    swatches = listOf("#070B14", "#0F2A5E", "#0B3B3A", "#312E81", "#4C0519", "#1E293B", "#DCE8F8"),
+                    onColorChange = { hex ->
+                        draft = draft.copy(
+                            glassTintEndHex = hex,
+                            glassStyle = if (draft.glassStyle == GlassStyle.LIGHT) GlassStyle.TINTED else draft.glassStyle
+                        )
+                    }
                 )
             }
 

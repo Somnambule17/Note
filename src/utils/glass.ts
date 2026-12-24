@@ -195,3 +195,28 @@ export function formatRelativeTimeFr(timestamp: number): string {
 export function countRemainingTasks(items: { isDone: boolean }[]): number {
   return items.filter((item) => !item.isDone).length;
 }
+
+export function getNoteDisplayLabel(
+  note: {
+    mode: 'NOTE' | 'LIST' | 'DRAWING';
+    content: string;
+    items: { text: string; isDone: boolean }[];
+  } | null | undefined,
+  maxLen = 30
+): string {
+  if (!note) return 'Vide';
+  if (note.mode === 'DRAWING') return 'Dessin';
+  if (note.mode === 'LIST') {
+    const first = note.items.find((i) => !i.isDone) ?? note.items[0];
+    if (!first?.text.trim()) return 'Liste';
+    const txt = first.text.trim();
+    return txt.length > maxLen ? `${txt.slice(0, maxLen).trimEnd()}…` : txt;
+  }
+  const firstLine = note.content
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (!firstLine) return 'Note';
+  return firstLine.length > maxLen ? `${firstLine.slice(0, maxLen).trimEnd()}…` : firstLine;
+}
+

@@ -3,14 +3,33 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Palette,
   Pin,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
 import type { Note, WidgetContentMode } from '../types/instants';
-import { countRemainingTasks } from '../utils/glass';
+import { countRemainingTasks, getNoteDisplayLabel, hexToRgb, hexToRgba } from '../utils/glass';
+import { ColorWheel, hexToHsl, hslToHex } from './ColorWheel';
 import { DrawingCanvas } from './DrawingCanvas';
+
+const POPUP_BG_KEY = 'instants_popup_bg_v1';
+const POPUP_BG_SWATCHES = [
+  '#0F1623',
+  '#1E293B',
+  '#0F2A5E',
+  '#0B3B3A',
+  '#312E81',
+  '#4C0519',
+  '#FEFCE8',
+  '#FFFFFF',
+];
+
+function isLightHex(hex: string): boolean {
+  const { r, g, b } = hexToRgb(hex);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 155;
+}
 
 interface NotePopupModalProps {
   note: Note | null;
@@ -42,6 +61,25 @@ export function NotePopupModal({
   onChangeMode,
 }: NotePopupModalProps) {
   const [newTaskText, setNewTaskText] = useState('');
+  const [popupBgHex, setPopupBgHex] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(POPUP_BG_KEY) || '#0F1623';
+    } catch {
+      return '#0F1623';
+    }
+  });
+  const [showBgPicker, setShowBgPicker] = useState(false);
+  const [showBgWheel, setShowBgWheel] = useState(false);
+
+  const updatePopupBg = (hex: string) => {
+    const clean = hex.toUpperCase();
+    setPopupBgHex(clean);
+    try {
+      window.localStorage.setItem(POPUP_BG_KEY, clean);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     setNewTaskText('');
@@ -70,74 +108,133 @@ export function NotePopupModal({
     setNewTaskText('');
   };
 
+  const lightSurface = isLightHex(popupBgHex);
+  const fgColor = lightSurface ? '#0F172A' : '#F1F5F9';
+  const mutedFgColor = lightSurface ? '#475569' : '#94A3B8';
+  const borderCol = lightSurface ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)';
+  const panelBg = lightSurface ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.06)';
+  const activeTabBg = lightSurface ? '#FFFFFF' : 'rgba(255, 255, 255, 0.14)';
+  const accentBg = lightSurface ? '#0F5CE0' : '#60A5FA';
+  const accentFg = lightSurface ? '#FFFFFF' : '#0B1018';
+  const { h: bgH, s: bgS, l: bgL } = hexToHsl(popupBgHex);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/65 backdrop-blur-sm animate-panel-in"
       role="dialog"
       aria-modal="true"
-      aria-label={`Modifier la note ${note.title || 'Sans titre'}`}
+      aria-label={`Modifier ${getNoteDisplayLabel(note, 30)}`}
       onClick={onClose}
     >
       <div
-        className={`w-full ${note.mode === 'DRAWING' ? 'max-w-3xl' : 'max-w-2xl'} min-h-[62vh] max-h-[90vh] flex flex-col rounded-3xl bg-white/95 dark:bg-[#0F1623]/96 border border-slate-200 dark:border-[#2A374E] shadow-[0_32px_90px_rgba(0,0,0,0.62)] overflow-hidden transition-all`}
+        className={`w-full ${
+          note.mode === 'DRAWING'
+            ? 'max-w-5xl min-h-[82vh] max-h-[94vh]'
+            : 'max-w-2xl min-h-[62vh] max-h-[90vh]'
+        } flex flex-col rounded-3xl border shadow-[0_32px_90px_rgba(0,0,0,0.62)] overflow-hidden transition-colors`}
+        style={{
+          backgroundColor: hexToRgba(popupBgHex, 0.96),
+          borderColor: borderCol,
+          color: fgColor,
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Barre supérieure : navigation gauche/droite entre notes + actions */}
-        <header className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-[#1F2B3F] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <header
+          className="px-5 sm:px-6 py-4 border-b flex flex-wrap items-center justify-between gap-3 shrink-0"
+          style={{ borderColor: borderCol }}
+        >
           <div className="flex items-center gap-2 min-w-0">
             {noteCount > 1 && (
-              <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-[#182233] border border-slate-200 dark:border-[#26344B]">
+              <div
+                className="inline-flex items-center gap-1 p-0.5 rounded-xl border"
+                style={{ backgroundColor: panelBg, borderColor: borderCol }}
+              >
                 <button
                   type="button"
                   onClick={() => onSwitchNote('prev')}
                   aria-label="Note précédente"
-                  className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#25334B] transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg hover:opacity-75 transition-opacity cursor-pointer"
+                  style={{ color: fgColor }}
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span className="px-1.5 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                <span
+                  className="px-1.5 text-xs font-mono tabular-nums"
+                  style={{ color: mutedFgColor }}
+                >
                   {noteIndex + 1}/{noteCount}
                 </span>
                 <button
                   type="button"
                   onClick={() => onSwitchNote('next')}
                   aria-label="Note suivante"
-                  className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#25334B] transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg hover:opacity-75 transition-opacity cursor-pointer"
+                  style={{ color: fgColor }}
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             )}
             {widgetName && (
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate max-w-[180px]">
+              <span
+                className="text-xs font-medium truncate max-w-[180px]"
+                style={{ color: mutedFgColor }}
+              >
                 {widgetName}
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#182233] border border-slate-200 dark:border-[#26344B]">
+            <div
+              className="inline-flex p-0.5 rounded-lg border"
+              style={{ backgroundColor: panelBg, borderColor: borderCol }}
+            >
               {(
                 [
                   { id: 'NOTE', label: 'Note' },
                   { id: 'LIST', label: 'Liste' },
                   { id: 'DRAWING', label: 'Dessin' },
                 ] as { id: WidgetContentMode; label: string }[]
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onChangeMode(note.id, tab.id)}
-                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                    note.mode === tab.id
-                      ? 'bg-white dark:bg-[#26354E] text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              ).map((tab) => {
+                const isActive = note.mode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => onChangeMode(note.id, tab.id)}
+                    className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      isActive ? 'shadow-xs' : 'hover:opacity-80'
+                    }`}
+                    style={{
+                      backgroundColor: isActive ? activeTabBg : 'transparent',
+                      color: isActive ? fgColor : mutedFgColor,
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowBgPicker((prev) => !prev)}
+              aria-label="Couleur d'arrière-plan de la fenêtre"
+              title="Couleur d'arrière-plan"
+              className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                showBgPicker
+                  ? 'border-[#60A5FA] text-[#60A5FA]'
+                  : ''
+              }`}
+              style={{
+                borderColor: showBgPicker ? undefined : borderCol,
+                color: showBgPicker ? undefined : mutedFgColor,
+              }}
+            >
+              <Palette className="w-4 h-4" />
+            </button>
 
             <button
               type="button"
@@ -145,9 +242,13 @@ export function NotePopupModal({
               aria-label={note.isPinned ? 'Désépingler' : 'Épingler'}
               className={`p-2 rounded-xl border transition-colors cursor-pointer ${
                 note.isPinned
-                  ? 'bg-blue-50 dark:bg-[#1B2B47] border-[#0F5CE0]/50 dark:border-[#60A5FA]/60 text-[#0F5CE0] dark:text-[#60A5FA]'
-                  : 'border-slate-200 dark:border-[#26344B] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-blue-500/15 border-[#60A5FA]/60 text-[#60A5FA]'
+                  : ''
               }`}
+              style={{
+                borderColor: note.isPinned ? undefined : borderCol,
+                color: note.isPinned ? undefined : mutedFgColor,
+              }}
             >
               <Pin className="w-4 h-4" />
             </button>
@@ -156,26 +257,76 @@ export function NotePopupModal({
               type="button"
               onClick={onClose}
               aria-label="Fermer la fenêtre"
-              className="p-2 rounded-xl border border-slate-200 dark:border-[#26344B] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C283B] transition-colors cursor-pointer"
+              className="p-2 rounded-xl border transition-colors cursor-pointer hover:opacity-80"
+              style={{ borderColor: borderCol, color: fgColor }}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </header>
 
+        {/* Sélecteur d'arrière-plan de la popup (pastilles + roue chromatique) */}
+        {showBgPicker && (
+          <div
+            className="px-5 sm:px-6 py-3 border-b space-y-3 shrink-0"
+            style={{ backgroundColor: panelBg, borderColor: borderCol }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium" style={{ color: mutedFgColor }}>
+                Arrière-plan de la fenêtre
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {POPUP_BG_SWATCHES.map((hex) => {
+                  const selected = popupBgHex.toUpperCase() === hex;
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => updatePopupBg(hex)}
+                      aria-label={`Fond ${hex}`}
+                      className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                        selected
+                          ? `ring-2 ring-[#60A5FA] ring-offset-2 scale-110 ${
+                              lightSurface ? 'ring-offset-white' : 'ring-offset-slate-900'
+                            }`
+                          : 'border border-slate-400/40 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setShowBgWheel((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer"
+                  style={{ borderColor: borderCol, color: fgColor }}
+                >
+                  <Palette className="w-3 h-3" />
+                  {showBgWheel ? 'Masquer roue' : 'Roue'}
+                </button>
+              </div>
+            </div>
+
+            {showBgWheel && (
+              <div className="flex justify-center pt-1">
+                <ColorWheel
+                  hue={bgH}
+                  sat={bgS}
+                  lightness={bgL}
+                  size={136}
+                  onPickHueSat={(nextH, nextS) => updatePopupBg(hslToHex(nextH, nextS, bgL))}
+                  onChangeLightness={(nextL) => updatePopupBg(hslToHex(bgH, bgS, nextL))}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Corps spacieux et très lisible */}
         <div
           key={note.id}
           className="flex-1 min-h-0 overflow-y-auto code-scroll p-5 sm:p-7 flex flex-col gap-5 animate-note-switch"
         >
-          <input
-            type="text"
-            value={note.title}
-            onChange={(e) => onUpdateNote(note.id, { title: e.target.value })}
-            placeholder="Titre de la note"
-            className="w-full bg-transparent text-2xl sm:text-[26px] font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-          />
-
           {note.mode === 'DRAWING' ? (
             <div className="flex-1 min-h-0 flex flex-col">
               <DrawingCanvas
@@ -190,7 +341,8 @@ export function NotePopupModal({
               value={note.content}
               onChange={(e) => onUpdateNote(note.id, { content: e.target.value })}
               placeholder="Rédigez votre note ici en grand format…"
-              className="flex-1 min-h-[260px] w-full bg-transparent text-base sm:text-[17px] leading-[1.7] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none focus:outline-none"
+              style={{ color: fgColor }}
+              className="flex-1 min-h-[260px] w-full bg-transparent text-base sm:text-[17px] leading-[1.7] placeholder:text-slate-400/75 resize-none focus:outline-none"
             />
           ) : (
             <div className="flex flex-col gap-4 flex-1">
@@ -200,11 +352,17 @@ export function NotePopupModal({
                   value={newTaskText}
                   onChange={(e) => setNewTaskText(e.target.value)}
                   placeholder="Ajouter une tâche…"
-                  className="flex-1 min-w-0 px-4 py-3 text-sm sm:text-base rounded-xl bg-slate-100 dark:bg-[#172132] border border-slate-200 dark:border-[#28364F] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#60A5FA]/40"
+                  style={{
+                    backgroundColor: panelBg,
+                    borderColor: borderCol,
+                    color: fgColor,
+                  }}
+                  className="flex-1 min-w-0 px-4 py-3 text-sm sm:text-base rounded-xl border placeholder:text-slate-400/75 focus:outline-none focus:ring-2 focus:ring-[#60A5FA]/40"
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-[#0F5CE0] hover:bg-[#0D4EC2] dark:bg-[#60A5FA] dark:hover:bg-[#3B82F6] text-white dark:text-[#0B1018] text-sm font-semibold transition-colors cursor-pointer shrink-0"
+                  style={{ backgroundColor: accentBg, color: accentFg }}
+                  className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl hover:opacity-90 text-sm font-semibold transition-opacity cursor-pointer shrink-0"
                 >
                   <Plus className="w-4 h-4" />
                   Ajouter
@@ -212,34 +370,44 @@ export function NotePopupModal({
               </form>
 
               {sortedItems.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400 py-8 text-center">
+                <p
+                  className="text-sm py-8 text-center"
+                  style={{ color: mutedFgColor }}
+                >
                   Aucune tâche pour l’instant. Ajoutez-en une ci-dessus.
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-100 dark:divide-[#1F2B3F]">
-                  {sortedItems.map((item) => (
+                <ul>
+                  {sortedItems.map((item, idx) => (
                     <li
                       key={item.id}
-                      className="flex items-center gap-3.5 py-3.5 group"
+                      style={{ borderColor: idx > 0 ? borderCol : 'transparent' }}
+                      className={`flex items-center gap-3.5 py-3.5 group ${
+                        idx > 0 ? 'border-t' : ''
+                      }`}
                     >
                       <button
                         type="button"
                         onClick={() => onToggleTask(note.id, item.id)}
                         aria-label={item.isDone ? 'Décocher' : 'Cocher'}
-                        className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                        style={
                           item.isDone
-                            ? 'bg-[#0F5CE0] border-[#0F5CE0] dark:bg-[#60A5FA] dark:border-[#60A5FA] text-white dark:text-[#0B1018]'
-                            : 'border-slate-300 dark:border-slate-600 hover:border-[#60A5FA]'
-                        }`}
+                            ? {
+                                backgroundColor: accentBg,
+                                borderColor: accentBg,
+                                color: accentFg,
+                              }
+                            : { borderColor: borderCol }
+                        }
+                        className="w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors cursor-pointer hover:border-[#60A5FA]"
                       >
                         {item.isDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                       </button>
                       <span
                         onClick={() => onToggleTask(note.id, item.id)}
+                        style={{ color: item.isDone ? mutedFgColor : fgColor }}
                         className={`flex-1 min-w-0 text-base leading-snug cursor-pointer select-none ${
-                          item.isDone
-                            ? 'line-through text-slate-400 dark:text-slate-500'
-                            : 'text-slate-900 dark:text-slate-100'
+                          item.isDone ? 'line-through opacity-75' : ''
                         }`}
                       >
                         {item.text}
@@ -248,7 +416,8 @@ export function NotePopupModal({
                         type="button"
                         onClick={() => onDeleteTask(note.id, item.id)}
                         aria-label="Supprimer la tâche"
-                        className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                        style={{ color: mutedFgColor }}
+                        className="p-2 rounded-lg hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -261,8 +430,11 @@ export function NotePopupModal({
         </div>
 
         {/* Pied discret */}
-        <footer className="px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-[#1F2B3F] flex items-center justify-between gap-4 shrink-0 bg-slate-50/70 dark:bg-[#0B111C]">
-          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <footer
+          className="px-5 sm:px-6 py-3.5 border-t flex items-center justify-between gap-4 shrink-0"
+          style={{ backgroundColor: panelBg, borderColor: borderCol }}
+        >
+          <span className="text-xs tabular-nums" style={{ color: mutedFgColor }}>
             {note.mode === 'LIST'
               ? `${remaining} tâche${remaining > 1 ? 's' : ''} restante${remaining > 1 ? 's' : ''} · Sauvegarde auto`
               : note.mode === 'DRAWING'
@@ -272,7 +444,8 @@ export function NotePopupModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[#0F5CE0] hover:bg-[#0D4EC2] dark:bg-[#60A5FA] dark:hover:bg-[#3B82F6] text-white dark:text-[#0B1018] text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            style={{ backgroundColor: accentBg, color: accentFg }}
+            className="px-4 py-2 rounded-xl hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer shrink-0"
           >
             Terminé
           </button>

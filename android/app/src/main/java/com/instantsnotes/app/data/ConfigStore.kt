@@ -30,6 +30,7 @@ object ConfigStore {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val AUTO_SAVE = booleanPreferencesKey("auto_save_enabled")
         val DEFAULT_GLASS_JSON = stringPreferencesKey("default_glass_json")
+        val POPUP_BG_HEX = stringPreferencesKey("popup_bg_hex")
     }
 
     val json = Json {
@@ -70,6 +71,16 @@ object ConfigStore {
             ?: return GlassConfig()
         return runCatching { json.decodeFromString<GlassConfig>(raw) }
             .getOrDefault(GlassConfig())
+    }
+
+    suspend fun savePopupBgHex(context: Context, hex: String) {
+        context.instantsDataStore.edit { prefs ->
+            prefs[Keys.POPUP_BG_HEX] = hex.uppercase()
+        }
+    }
+
+    suspend fun loadPopupBgHex(context: Context): String {
+        return context.instantsDataStore.data.first()[Keys.POPUP_BG_HEX] ?: "#101724"
     }
 
     fun decodeBundle(jsonText: String): Result<StudioExportBundle> = runCatching {

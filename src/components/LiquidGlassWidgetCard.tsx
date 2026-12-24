@@ -7,6 +7,7 @@ import {
   buildIridescentOverlayStyle,
   buildSheenOverlayStyle,
   countRemainingTasks,
+  getNoteDisplayLabel,
   hexToRgba,
 } from '../utils/glass';
 
@@ -191,7 +192,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
             note?.drawingDataUrl ? (
               <img
                 src={note.drawingDataUrl}
-                alt={note.title || 'Dessin'}
+                alt="Dessin"
                 className="w-full h-full object-contain pointer-events-none"
                 draggable={false}
               />
@@ -220,10 +221,10 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
             </>
           ) : (
             <span
-              className="font-display font-semibold leading-snug line-clamp-3 break-words"
+              className="font-display font-medium leading-snug line-clamp-3 break-words"
               style={{ fontSize: `${Math.max(11, baseFontPx - 1)}px`, color: textColor }}
             >
-              {note?.title || widget.name}
+              {getNoteDisplayLabel(note, 28)}
             </span>
           )}
         </div>
@@ -301,18 +302,12 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
       <span className="absolute inset-0" style={grainStyle} aria-hidden="true" />
 
       <div key={note?.id ?? widget.id} className="relative z-10 flex flex-col flex-1 min-h-0 animate-note-switch">
-        {/* Top row: Title + mode counter + open popup/edit button */}
-        <div className="flex items-start justify-between gap-2 mb-1.5 shrink-0">
+        {/* Top row: subtle counter (LIST only) + open popup/edit button, zero title */}
+        <div className="flex items-center justify-between gap-2 mb-1.5 shrink-0">
           <div className="min-w-0">
-            <h4
-              className="font-display font-semibold leading-snug truncate"
-              style={{ fontSize: `${baseFontPx}px`, color: textColor }}
-            >
-              {note?.title || widget.name}
-            </h4>
             {widget.contentMode === 'LIST' && widget.format !== '2x1' && (
               <p
-                className="text-[11px] tabular-nums mt-0.5"
+                className="text-[11px] font-medium tabular-nums"
                 style={{ color: mutedColor }}
               >
                 {remaining === 0
@@ -364,7 +359,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
             {note?.drawingDataUrl ? (
               <img
                 src={note.drawingDataUrl}
-                alt={note.title || 'Dessin'}
+                alt="Dessin"
                 className="w-full h-full object-contain pointer-events-none"
                 draggable={false}
               />

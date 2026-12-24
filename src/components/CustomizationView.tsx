@@ -6,7 +6,7 @@ import type {
   WidgetConfig,
   WidgetFormat,
 } from '../types/instants';
-import { estimateGlassContrast } from '../utils/glass';
+import { estimateGlassContrast, getNoteDisplayLabel } from '../utils/glass';
 import { GlassEffectsInspector } from './GlassEffectsInspector';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
 
@@ -211,7 +211,7 @@ export function CustomizationView({
               <option value="">Aucune note</option>
               {notes.map((n) => (
                 <option key={n.id} value={n.id}>
-                  {n.title} ({n.mode === 'LIST' ? 'Liste' : n.mode === 'DRAWING' ? 'Dessin' : 'Note'})
+                  {getNoteDisplayLabel(n, 26)} ({n.mode === 'LIST' ? 'Liste' : n.mode === 'DRAWING' ? 'Dessin' : 'Note'})
                 </option>
               ))}
             </select>

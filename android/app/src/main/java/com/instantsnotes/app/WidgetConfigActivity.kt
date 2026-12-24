@@ -64,7 +64,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     config = WidgetConfigEntity.fromModel(
                         WidgetConfig(
                             id = appWidgetId,
-                            name = firstNote?.title ?: "Widget Liquid Glass",
+                            name = "Widget Liquid Glass",
                             format = WidgetFormat.W2X2,
                             noteId = firstNote?.id,
                             contentMode = firstNote?.mode ?: ContentMode.NOTE,

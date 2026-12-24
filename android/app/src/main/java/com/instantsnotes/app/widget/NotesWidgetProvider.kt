@@ -177,9 +177,14 @@ object NotesWidgetUpdater {
         val titleSize = glass.textSizeSp.coerceIn(10, 22).toFloat()
         val bodySize = (titleSize - 1f).coerceAtLeast(10f)
 
-        val noteTitle = noteWithItems?.note?.title ?: configEntity.name
         val items = noteWithItems?.sortedItems ?: emptyList()
         val remaining = items.count { !it.isDone }
+        val notePreview = noteWithItems?.note?.content
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.firstOrNull { it.isNotEmpty() }
+            ?.take(14)
+            ?: "Note"
 
         // Clic global sur le widget ou icône ⤢ : ouvre la grande popup lisible d'édition
         val openPopupIntent = Intent(context, QuickNoteActivity::class.java).apply {
@@ -260,10 +265,10 @@ object NotesWidgetUpdater {
                         if (remaining <= 1) "tâche" else "tâches"
                     )
                 } else if (effectiveMode == ContentMode.DRAWING) {
-                    views.setTextViewText(R.id.widget_compact_primary, noteTitle.take(12))
-                    views.setTextViewText(R.id.widget_compact_secondary, "Dessin")
+                    views.setTextViewText(R.id.widget_compact_primary, "Dessin")
+                    views.setTextViewText(R.id.widget_compact_secondary, "")
                 } else {
-                    views.setTextViewText(R.id.widget_compact_primary, noteTitle.take(14))
+                    views.setTextViewText(R.id.widget_compact_primary, notePreview)
                     views.setTextViewText(R.id.widget_compact_secondary, "Note")
                 }
                 views.setTextColor(R.id.widget_compact_primary, primaryColor)
@@ -294,9 +299,8 @@ object NotesWidgetUpdater {
         views.setViewVisibility(R.id.widget_compact_container, View.GONE)
         views.setViewVisibility(R.id.widget_full_container, View.VISIBLE)
         views.setViewVisibility(R.id.widget_header_row, View.VISIBLE)
-        views.setTextViewText(R.id.widget_title, noteTitle)
-        views.setTextColor(R.id.widget_title, primaryColor)
-        views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, titleSize)
+        views.setTextViewText(R.id.widget_title, "")
+        views.setViewVisibility(R.id.widget_title, View.INVISIBLE)
         views.setTextColor(R.id.widget_counter, mutedColor)
         views.setTextColor(R.id.widget_action_edit, mutedColor)
 

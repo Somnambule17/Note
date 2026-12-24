@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -325,10 +326,18 @@ fun DrawingPad(
         }
 
         // Zone de dessin au doigt
-        Box(
-            modifier = Modifier
+        val canvasModifier = if (compact) {
+            Modifier
                 .fillMaxWidth()
-                .height(if (compact) 210.dp else 280.dp)
+                .height(260.dp)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .heightIn(min = 240.dp)
+        }
+        Box(
+            modifier = canvasModifier
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color(0xFF0A101C))
                 .border(1.dp, Color(0xFF26334B), RoundedCornerShape(18.dp))
@@ -403,7 +412,129 @@ fun DrawingPad(
 }
 
 @Composable
-private fun HsvColorWheel(
+fun ColorWheelPaletteRow(
+    label: String,
+    hexValue: String,
+    swatches: List<String>,
+    onColorChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showWheel by remember { mutableStateOf(false) }
+    val initialHsv = remember {
+        val c = runCatching { android.graphics.Color.parseColor(hexValue) }
+            .getOrDefault(android.graphics.Color.parseColor("#152036"))
+        FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }
+    }
+    var hue by remember { mutableFloatStateOf(initialHsv[0]) }
+    var saturation by remember { mutableFloatStateOf(initialHsv[1]) }
+    var brightness by remember { mutableFloatStateOf(initialHsv[2].coerceAtLeast(0.15f)) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            swatches.forEach { hex ->
+                val swatchInt = runCatching { android.graphics.Color.parseColor(hex) }
+                    .getOrDefault(android.graphics.Color.BLACK)
+                val selected = hexValue.equals(hex, ignoreCase = true)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(swatchInt))
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f),
+                            shape = CircleShape
+                        )
+                        .clickable {
+                            val hsv = FloatArray(3)
+                            android.graphics.Color.colorToHSV(swatchInt, hsv)
+                            hue = hsv[0]
+                            saturation = hsv[1]
+                            brightness = hsv[2].coerceAtLeast(0.1f)
+                            onColorChange(hex.uppercase())
+                        }
+                )
+            }
+            OutlinedButton(
+                onClick = { showWheel = !showWheel },
+                modifier = Modifier.height(34.dp)
+            ) {
+                Text(if (showWheel) "Masquer roue" else "Roue", fontSize = 12.sp)
+            }
+        }
+        if (showWheel) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF0E1524))
+                    .border(1.dp, Color(0xFF23304A), RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                HsvColorWheel(
+                    hue = hue,
+                    saturation = saturation,
+                    brightness = brightness,
+                    onPick = { h, s ->
+                        hue = h
+                        saturation = s
+                        val c = android.graphics.Color.HSVToColor(floatArrayOf(h, s, brightness))
+                        onColorChange(String.format("#%06X", 0xFFFFFF and c))
+                    },
+                    modifier = Modifier.size(128.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val activeInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(activeInt))
+                                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                        )
+                        Text(
+                            text = String.format("#%06X", 0xFFFFFF and activeInt),
+                            fontSize = 12.sp,
+                            color = Color.White
+                        )
+                    }
+                    Text("Luminosité", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                    Slider(
+                        value = brightness,
+                        onValueChange = { b ->
+                            brightness = b
+                            val c = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, b))
+                            onColorChange(String.format("#%06X", 0xFFFFFF and c))
+                        },
+                        valueRange = 0.1f..1f
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HsvColorWheel(
     hue: Float,
     saturation: Float,
     brightness: Float,

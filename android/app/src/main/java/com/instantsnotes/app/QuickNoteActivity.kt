@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -34,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,9 +52,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
+import com.instantsnotes.app.data.ConfigStore
 import com.instantsnotes.app.data.NoteWithItems
 import com.instantsnotes.app.data.NotesRepository
 import com.instantsnotes.app.model.ContentMode
+import com.instantsnotes.app.ui.ColorWheelPaletteRow
 import com.instantsnotes.app.ui.DrawingPad
 import com.instantsnotes.app.widget.NotesWidgetActions
 import com.instantsnotes.app.widget.NotesWidgetUpdater
@@ -60,7 +66,7 @@ import kotlinx.coroutines.launch
 /**
  * Grande fenêtre popup lisible ouverte directement au clic sur un widget :
  * - Navigation ‹ / › entre toutes les notes sans quitter la popup.
- * - Édition spacieuse en grand format (titre 22sp, texte 16sp).
+ * - Édition spacieuse en grand format (texte 16sp) sans champ titre.
  * - Bascule directe entre Texte libre et Liste cochable.
  * - Sauvegarde locale immédiate et synchronisation du widget.
  */
@@ -75,14 +81,14 @@ class QuickNoteActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             var allNotes by remember { mutableStateOf<List<NoteWithItems>>(emptyList()) }
             var currentIndex by remember { mutableIntStateOf(0) }
-            var title by remember { mutableStateOf("") }
             var content by remember { mutableStateOf("") }
             var drawingBase64 by remember { mutableStateOf<String?>(null) }
             var newTask by remember { mutableStateOf("") }
+            var popupBgHex by remember { mutableStateOf("#101724") }
+            var showBgPicker by remember { mutableStateOf(false) }
 
             fun applyNote(target: NoteWithItems?) {
                 if (target != null) {
-                    title = target.note.title
                     content = target.note.content
                     drawingBase64 = target.note.drawingBase64
                 }
@@ -120,21 +126,41 @@ class QuickNoteActivity : ComponentActivity() {
             }
 
             LaunchedEffect(Unit) {
+                popupBgHex = ConfigStore.loadPopupBgHex(this@QuickNoteActivity)
                 reload()
             }
 
             val current = allNotes.getOrNull(currentIndex)
+            val parsedBgInt = remember(popupBgHex) {
+                runCatching { android.graphics.Color.parseColor(popupBgHex) }
+                    .getOrDefault(android.graphics.Color.parseColor("#101724"))
+            }
+            val isLightBg = ColorUtils.calculateLuminance(parsedBgInt) > 0.45
+            val surfaceColor = Color(parsedBgInt).copy(alpha = 0.96f)
+            val dividerColor = if (isLightBg) Color(0x1F0F172A) else Color(0xFF1F2B3F)
 
-            val popupColors = darkColorScheme(
-                primary = Color(0xFF60A5FA),
-                onPrimary = Color(0xFF0B1018),
-                surface = Color(0xFF101724),
-                onSurface = Color(0xFFF1F5F9),
-                surfaceVariant = Color(0xFF1A2436),
-                onSurfaceVariant = Color(0xFF94A3B8)
-            )
+            val popupColors = if (isLightBg) {
+                lightColorScheme(
+                    primary = Color(0xFF0F5CE0),
+                    onPrimary = Color.White,
+                    surface = surfaceColor,
+                    onSurface = Color(0xFF0F172A),
+                    surfaceVariant = Color(0x140F172A),
+                    onSurfaceVariant = Color(0xFF475569)
+                )
+            } else {
+                darkColorScheme(
+                    primary = Color(0xFF60A5FA),
+                    onPrimary = Color(0xFF0B1018),
+                    surface = surfaceColor,
+                    onSurface = Color(0xFFF1F5F9),
+                    surfaceVariant = Color(0xFF1A2436),
+                    onSurfaceVariant = Color(0xFF94A3B8)
+                )
+            }
 
             MaterialTheme(colorScheme = popupColors) {
+                val isDrawing = current?.note?.mode == ContentMode.DRAWING
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -143,17 +169,20 @@ class QuickNoteActivity : ComponentActivity() {
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() }
                         ) { finish() }
-                        .padding(horizontal = 12.dp, vertical = 24.dp),
+                        .padding(
+                            horizontal = if (isDrawing) 6.dp else 12.dp,
+                            vertical = if (isDrawing) 12.dp else 24.dp
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
                         shape = RoundedCornerShape(28.dp),
                         tonalElevation = 10.dp,
                         shadowElevation = 24.dp,
-                        color = Color(0xF5101724),
+                        color = surfaceColor,
                         modifier = Modifier
-                            .fillMaxWidth(0.96f)
-                            .fillMaxHeight(0.80f)
+                            .fillMaxWidth(if (isDrawing) 0.98f else 0.96f)
+                            .fillMaxHeight(if (isDrawing) 0.92f else 0.80f)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() }
@@ -201,7 +230,14 @@ class QuickNoteActivity : ComponentActivity() {
                                     )
                                 }
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.End
+                                ) {
                                     if (current != null) {
                                         FilterChip(
                                             selected = current.note.mode == ContentMode.NOTE,
@@ -209,7 +245,6 @@ class QuickNoteActivity : ComponentActivity() {
                                                 scope.launch {
                                                     repo.saveNote(
                                                         current.note.copy(
-                                                            title = title.ifBlank { "Sans titre" },
                                                             content = content,
                                                             mode = ContentMode.NOTE
                                                         )
@@ -226,7 +261,6 @@ class QuickNoteActivity : ComponentActivity() {
                                                 scope.launch {
                                                     repo.saveNote(
                                                         current.note.copy(
-                                                            title = title.ifBlank { "Sans titre" },
                                                             content = content,
                                                             drawingBase64 = drawingBase64,
                                                             mode = ContentMode.LIST
@@ -244,7 +278,6 @@ class QuickNoteActivity : ComponentActivity() {
                                                 scope.launch {
                                                     repo.saveNote(
                                                         current.note.copy(
-                                                            title = title.ifBlank { "Sans titre" },
                                                             content = content,
                                                             drawingBase64 = drawingBase64,
                                                             mode = ContentMode.DRAWING
@@ -256,13 +289,38 @@ class QuickNoteActivity : ComponentActivity() {
                                             label = { Text("Dessin") }
                                         )
                                     }
-                                    IconButton(onClick = { finish() }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Fermer")
-                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    FilterChip(
+                                        selected = showBgPicker,
+                                        onClick = { showBgPicker = !showBgPicker },
+                                        label = { Text("Fond", fontSize = 11.sp) }
+                                    )
+                                }
+                                IconButton(onClick = { finish() }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Fermer")
                                 }
                             }
 
-                            HorizontalDivider(color = Color(0xFF1F2B3F))
+                            if (showBgPicker) {
+                                HorizontalDivider(color = dividerColor)
+                                ColorWheelPaletteRow(
+                                    label = "Couleur d'arrière-plan de la fenêtre",
+                                    hexValue = popupBgHex,
+                                    swatches = listOf(
+                                        "#101724", "#1E293B", "#0F2A5E", "#0B3B3A",
+                                        "#312E81", "#4C0519", "#FEFCE8", "#FFFFFF"
+                                    ),
+                                    onColorChange = { hex ->
+                                        popupBgHex = hex
+                                        scope.launch {
+                                            ConfigStore.savePopupBgHex(this@QuickNoteActivity, hex)
+                                        }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                )
+                            }
+
+                            HorizontalDivider(color = dividerColor)
 
                             // Corps spacieux et très lisible
                             Column(
@@ -273,19 +331,6 @@ class QuickNoteActivity : ComponentActivity() {
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 if (current != null) {
-                                    OutlinedTextField(
-                                        value = title,
-                                        onValueChange = { title = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true,
-                                        textStyle = TextStyle(
-                                            fontSize = 22.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        label = { Text("Titre") }
-                                    )
-
                                     if (current.note.mode == ContentMode.LIST) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -385,7 +430,6 @@ class QuickNoteActivity : ComponentActivity() {
                                                 scope.launch {
                                                     repo.saveNote(
                                                         current.note.copy(
-                                                            title = title.ifBlank { "Sans titre" },
                                                             content = content,
                                                             drawingBase64 = encoded
                                                         )
@@ -412,7 +456,7 @@ class QuickNoteActivity : ComponentActivity() {
                                 }
                             }
 
-                            HorizontalDivider(color = Color(0xFF1F2B3F))
+                            HorizontalDivider(color = dividerColor)
 
                             Row(
                                 modifier = Modifier
@@ -429,7 +473,6 @@ class QuickNoteActivity : ComponentActivity() {
                                         scope.launch {
                                             repo.saveNote(
                                                 current.note.copy(
-                                                    title = title.ifBlank { "Sans titre" },
                                                     content = content,
                                                     drawingBase64 = drawingBase64
                                                 )

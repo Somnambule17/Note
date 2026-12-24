@@ -12,7 +12,7 @@ import type {
   WidgetConfig,
   WidgetContentMode,
 } from '../types/instants';
-import { countRemainingTasks, formatRelativeTimeFr } from '../utils/glass';
+import { countRemainingTasks, formatRelativeTimeFr, getNoteDisplayLabel } from '../utils/glass';
 import { DrawingCanvas } from './DrawingCanvas';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
 
@@ -94,7 +94,7 @@ export function EditorView({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium truncate">
-                    {n.title || 'Sans titre'}
+                    {getNoteDisplayLabel(n, 26)}
                   </span>
                   {n.isPinned && (
                     <Pin className="w-3 h-3 shrink-0 text-[#0F5CE0] dark:text-[#4C8DFF]" />
@@ -180,16 +180,6 @@ export function EditorView({
                 </button>
               </div>
             </div>
-
-            <input
-              type="text"
-              value={activeNote.title}
-              onChange={(e) =>
-                onUpdateNote(activeNote.id, { title: e.target.value })
-              }
-              placeholder="Titre de la note"
-              className="w-full bg-transparent text-2xl font-bold font-display text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none border-b border-transparent focus:border-slate-200 dark:focus:border-slate-700 pb-2"
-            />
 
             {activeNote.mode === 'DRAWING' ? (
               <DrawingCanvas

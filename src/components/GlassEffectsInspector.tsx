@@ -1,5 +1,5 @@
-import { memo } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { memo, useState } from 'react';
+import { Palette, RotateCcw } from 'lucide-react';
 import { GLASS_PRESETS, WIDGET_FORMATS } from '../data/seedData';
 import type {
   GlassSettings,
@@ -8,6 +8,7 @@ import type {
   WidgetFormat,
 } from '../types/instants';
 import { buildGlassSurfaceStyle, buildSheenOverlayStyle } from '../utils/glass';
+import { ColorWheel, hexToHsl, hslToHex } from './ColorWheel';
 
 const PRESET_SWATCHES = GLASS_PRESETS.map((preset) => {
   const rawStyle = buildGlassSurfaceStyle(preset.glass, 'remoteviews');
@@ -32,8 +33,8 @@ interface GlassEffectsInspectorProps {
   onResetWidget: (widgetId: number) => void;
 }
 
-const TINT_SWATCHES = ['#0F172A', '#1D4ED8', '#2563EB', '#0D9488', '#4F46E5', '#475569'];
-const END_SWATCHES = ['#070B14', '#0F2A5E', '#0B3B3A', '#0E7490', '#1E293B', '#DCE8F8'];
+const TINT_SWATCHES = ['#FFFFFF', '#0F172A', '#1D4ED8', '#0D9488', '#4F46E5', '#BE123C', '#B45309'];
+const END_SWATCHES = ['#070B14', '#0F2A5E', '#0B3B3A', '#312E81', '#4C0519', '#1E293B', '#DCE8F8'];
 const TEXT_SWATCHES = ['#FFFFFF', '#F8FAFC', '#CBD5E1', '#0F172A', '#1E293B'];
 
 function FormatMiniShape({ format }: { format: WidgetFormat }) {
@@ -221,34 +222,44 @@ export const GlassEffectsInspector = memo(function GlassEffectsInspector({
           })}
         </div>
 
-        {(glass.glassStyle === 'TINTED' || glass.glassStyle === 'DARK') && (
-          <div className="space-y-2.5 pt-1">
-            <ColorRow
-              label={colorMode === 'GRADIENT' ? 'Couleur départ' : 'Couleur du verre'}
-              value={glass.glassTintHex}
-              swatches={TINT_SWATCHES}
-              onChange={(hex) => onUpdateGlass(widget.id, { glassTintHex: hex })}
-            />
-            {colorMode === 'GRADIENT' && (
-              <>
-                <ColorRow
-                  label="Couleur arrivée"
-                  value={glass.glassTintEndHex || '#0F2A5E'}
-                  swatches={END_SWATCHES}
-                  onChange={(hex) => onUpdateGlass(widget.id, { glassTintEndHex: hex })}
-                />
-                <FilledSlider
-                  label="Angle du dégradé"
-                  value={glass.gradientAngle ?? 140}
-                  min={0}
-                  max={360}
-                  unit="°"
-                  onChange={(v) => onUpdateGlass(widget.id, { gradientAngle: v })}
-                />
-              </>
-            )}
-          </div>
-        )}
+        <div className="space-y-3 pt-1">
+          <ColorRow
+            label={colorMode === 'GRADIENT' ? 'Couleur départ' : 'Couleur de fond'}
+            value={glass.glassStyle === 'LIGHT' ? '#FFFFFF' : glass.glassTintHex}
+            swatches={TINT_SWATCHES}
+            onChange={(hex) =>
+              onUpdateGlass(widget.id, {
+                glassTintHex: hex,
+                ...(glass.glassStyle === 'LIGHT' && hex.toUpperCase() !== '#FFFFFF'
+                  ? { glassStyle: 'TINTED' }
+                  : {}),
+              })
+            }
+          />
+          {colorMode === 'GRADIENT' && (
+            <>
+              <ColorRow
+                label="Couleur arrivée"
+                value={glass.glassTintEndHex || '#0F2A5E'}
+                swatches={END_SWATCHES}
+                onChange={(hex) =>
+                  onUpdateGlass(widget.id, {
+                    glassTintEndHex: hex,
+                    ...(glass.glassStyle === 'LIGHT' ? { glassStyle: 'TINTED' } : {}),
+                  })
+                }
+              />
+              <FilledSlider
+                label="Angle du dégradé"
+                value={glass.gradientAngle ?? 140}
+                min={0}
+                max={360}
+                unit="°"
+                onChange={(v) => onUpdateGlass(widget.id, { gradientAngle: v })}
+              />
+            </>
+          )}
+        </div>
       </section>
 
       {/* 4. Transparence & Flou */}
@@ -517,34 +528,59 @@ const ColorRow = memo(function ColorRow({
   swatches: string[];
   onChange: (hex: string) => void;
 }) {
+  const [wheelOpen, setWheelOpen] = useState(false);
+  const { h, s, l } = hexToHsl(value);
+
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-xs text-slate-600 dark:text-slate-400 shrink-0">
-        {label}
-      </span>
-      <div className="flex items-center gap-1.5">
-        {swatches.map((hex) => (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-slate-600 dark:text-slate-400 shrink-0">
+          {label}
+        </span>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {swatches.map((hex) => (
+            <button
+              key={hex}
+              type="button"
+              onClick={() => onChange(hex)}
+              aria-label={`${label} ${hex}`}
+              className={`w-5 h-5 rounded-full cursor-pointer transition-transform ${
+                value.toUpperCase() === hex
+                  ? 'ring-2 ring-[#60A5FA] ring-offset-2 dark:ring-offset-[#0E141E] scale-110'
+                  : 'border border-slate-400/40 hover:scale-105'
+              }`}
+              style={{ backgroundColor: hex }}
+            />
+          ))}
           <button
-            key={hex}
             type="button"
-            onClick={() => onChange(hex)}
-            aria-label={`${label} ${hex}`}
-            className={`w-5 h-5 rounded-full cursor-pointer transition-transform ${
-              value.toUpperCase() === hex
-                ? 'ring-2 ring-[#60A5FA] ring-offset-2 dark:ring-offset-[#0E141E] scale-110'
-                : 'border border-slate-400/40 hover:scale-105'
+            onClick={() => setWheelOpen((prev) => !prev)}
+            title={wheelOpen ? 'Masquer la roue' : 'Ouvrir la roue de couleurs'}
+            aria-label={`${label} roue de couleurs`}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer ${
+              wheelOpen
+                ? 'bg-blue-50 dark:bg-[#192844] border-[#0F5CE0] dark:border-[#60A5FA] text-[#0F5CE0] dark:text-[#60A5FA]'
+                : 'border-slate-300 dark:border-[#2A374E] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1A2436]'
             }`}
-            style={{ backgroundColor: hex }}
-          />
-        ))}
-        <input
-          type="color"
-          value={value}
-          onChange={(e) => onChange(e.target.value.toUpperCase())}
-          aria-label={label}
-          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
-        />
+          >
+            <Palette className="w-3 h-3" />
+            Roue
+          </button>
+        </div>
       </div>
+
+      {wheelOpen && (
+        <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#131B28] border border-slate-200 dark:border-[#243044] flex justify-center">
+          <ColorWheel
+            hue={h}
+            sat={s}
+            lightness={l}
+            size={132}
+            onPickHueSat={(nextH, nextS) => onChange(hslToHex(nextH, nextS, l))}
+            onChangeLightness={(nextL) => onChange(hslToHex(h, s, nextL))}
+          />
+        </div>
+      )}
     </div>
   );
 });
