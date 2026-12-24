@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  Bell,
   CheckSquare,
   PenTool,
   Pin,
@@ -11,7 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { Note, WallpaperTheme, WidgetConfig, WidgetContentMode } from '../types/instants';
-import { countRemainingTasks, formatRelativeTimeFr } from '../utils/glass';
+import { countRemainingTasks, formatAlarmTimeFr, formatRelativeTimeFr } from '../utils/glass';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
 
 interface HomeViewProps {
@@ -437,6 +438,15 @@ export function HomeView({
                     <span className="tabular-nums">
                       {linkedCount} widget{linkedCount > 1 ? 's' : ''}
                     </span>
+                    {note.reminderAt && note.reminderAt > Date.now() && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 text-[#0F5CE0] dark:text-[#4C8DFF] tabular-nums">
+                          <Bell className="w-3 h-3" />
+                          {formatAlarmTimeFr(note.reminderAt)}
+                        </span>
+                      </>
+                    )}
                     <span aria-hidden="true">·</span>
                     <span>{formatRelativeTimeFr(note.updatedAt)}</span>
                   </div>

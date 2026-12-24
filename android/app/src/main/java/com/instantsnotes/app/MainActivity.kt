@@ -30,7 +30,9 @@ import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -77,6 +79,8 @@ import com.instantsnotes.app.model.ContentMode
 import com.instantsnotes.app.model.GlassStyle
 import com.instantsnotes.app.ui.ColorWheelPaletteRow
 import com.instantsnotes.app.ui.DrawingPad
+import com.instantsnotes.app.ui.NoteAlarmButton
+import com.instantsnotes.app.ui.formatAlarmLabelFr
 import com.instantsnotes.app.widget.GlassWidgetRenderer
 import com.instantsnotes.app.widget.NotesWidgetActions
 import kotlinx.coroutines.launch
@@ -226,6 +230,16 @@ private fun InstantsNotesRoot(
                 AppSection.EDITOR -> EditorTab(
                     noteWithItems = notes.find { it.note.id == selectedNoteId },
                     onSaveNote = { entity -> scope.launch { repository.saveNote(entity) } },
+                    onDeleteNote = { id ->
+                        scope.launch {
+                            repository.deleteNote(id)
+                            selectedNoteId = null
+                            section = AppSection.HOME
+                        }
+                    },
+                    onSetReminder = { noteId, ts ->
+                        scope.launch { repository.setNoteReminder(noteId, ts) }
+                    },
                     onAddTask = { noteId, text, order ->
                         scope.launch { repository.addChecklistItem(noteId, text, order) }
                     },
@@ -475,10 +489,14 @@ private fun HomeTab(
                                 maxLines = 2,
                                 style = MaterialTheme.typography.titleSmall
                             )
+                            val alarmText = entry.note.reminderAt
+                                ?.takeIf { it > System.currentTimeMillis() }
+                                ?.let { " · 🔔 ${formatAlarmLabelFr(it)}" }
+                                ?: ""
                             val subtitle = when (entry.note.mode) {
-                                ContentMode.LIST -> "Liste · ${entry.remainingCount} tâche(s) restante(s) · $linked widget(s)"
-                                ContentMode.DRAWING -> "Dessin · $linked widget(s)"
-                                ContentMode.NOTE -> "Note · $linked widget(s)"
+                                ContentMode.LIST -> "Liste · ${entry.remainingCount} tâche(s) restante(s) · $linked widget(s)$alarmText"
+                                ContentMode.DRAWING -> "Dessin · $linked widget(s)$alarmText"
+                                ContentMode.NOTE -> "Note · $linked widget(s)$alarmText"
                             }
                             Text(
                                 text = subtitle,
@@ -501,6 +519,8 @@ private fun HomeTab(
 private fun EditorTab(
     noteWithItems: NoteWithItems?,
     onSaveNote: (NoteEntity) -> Unit,
+    onDeleteNote: (String) -> Unit,
+    onSetReminder: (String, Long?) -> Unit,
     onAddTask: (String, String, Int) -> Unit,
     onToggleTask: (String, String) -> Unit,
     onDeleteTask: (String, String) -> Unit
@@ -515,6 +535,7 @@ private fun EditorTab(
     val note = noteWithItems.note
     var content by remember(note.id) { mutableStateOf(note.content) }
     var newTask by remember(note.id) { mutableStateOf("") }
+    var showDeleteConfirm by remember(note.id) { mutableStateOf(false) }
 
     LaunchedEffect(note.content) {
         content = note.content
@@ -526,21 +547,78 @@ private fun EditorTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = note.mode == ContentMode.NOTE,
-                onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.NOTE)) },
-                label = { Text("Note") }
-            )
-            FilterChip(
-                selected = note.mode == ContentMode.LIST,
-                onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.LIST)) },
-                label = { Text("Liste (${noteWithItems.remainingCount})") }
-            )
-            FilterChip(
-                selected = note.mode == ContentMode.DRAWING,
-                onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.DRAWING)) },
-                label = { Text("Dessin") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = note.mode == ContentMode.NOTE,
+                    onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.NOTE)) },
+                    label = { Text("Note") }
+                )
+                FilterChip(
+                    selected = note.mode == ContentMode.LIST,
+                    onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.LIST)) },
+                    label = { Text("Liste (${noteWithItems.remainingCount})") }
+                )
+                FilterChip(
+                    selected = note.mode == ContentMode.DRAWING,
+                    onClick = { onSaveNote(note.copy(content = content, mode = ContentMode.DRAWING)) },
+                    label = { Text("Dessin") }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NoteAlarmButton(
+                    reminderAt = note.reminderAt,
+                    onSetReminder = { ts -> onSetReminder(note.id, ts) }
+                )
+                IconButton(onClick = { showDeleteConfirm = true }) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Supprimer",
+                        tint = Color(0xFFEF4444)
+                    )
+                }
+            }
+        }
+
+        if (showDeleteConfirm) {
+            val kindLabel = when (note.mode) {
+                ContentMode.LIST -> "cette liste"
+                ContentMode.DRAWING -> "ce dessin"
+                ContentMode.NOTE -> "cette note"
+            }
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false },
+                title = { Text("Supprimer $kindLabel ?") },
+                text = { Text("Cette action supprimera définitivement $kindLabel.") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDeleteConfirm = false
+                            onDeleteNote(note.id)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Oui")
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = { showDeleteConfirm = false },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF0F172A)
+                        )
+                    ) {
+                        Text("Non")
+                    }
+                }
             )
         }
 

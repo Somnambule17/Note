@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Maximize2, Pencil } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Maximize2, Pencil, Plus } from 'lucide-react';
 import type { Note, WidgetConfig } from '../types/instants';
 import {
   buildGlassSurfaceStyle,
@@ -198,27 +198,58 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
               />
             ) : (
               <span
-                className="font-display font-medium leading-snug text-[11px]"
-                style={{ color: mutedColor }}
+                className="w-12 h-12 rounded-full border-2 flex items-center justify-center"
+                style={{
+                  borderColor: hexToRgba(textColor, 0.65),
+                  backgroundColor: hexToRgba(textColor, 0.1),
+                  color: textColor,
+                }}
+                aria-label="Créer un dessin"
               >
-                Dessin
+                <Plus className="w-6 h-6 stroke-[2.2]" />
               </span>
             )
           ) : widget.contentMode === 'LIST' ? (
-            <>
+            items.length === 0 ? (
               <span
-                className="font-display font-bold leading-none tabular-nums"
-                style={{ fontSize: `${Math.min(34, baseFontPx + 14)}px`, color: textColor }}
+                className="w-12 h-12 rounded-full border-2 flex items-center justify-center"
+                style={{
+                  borderColor: hexToRgba(textColor, 0.65),
+                  backgroundColor: hexToRgba(textColor, 0.1),
+                  color: textColor,
+                }}
+                aria-label="Créer une liste"
               >
-                {remaining}
+                <Plus className="w-6 h-6 stroke-[2.2]" />
               </span>
-              <span
-                className="mt-1.5 text-[11px] font-medium leading-tight truncate max-w-full"
-                style={{ color: mutedColor }}
-              >
-                {remaining <= 1 ? 'tâche' : 'tâches'}
-              </span>
-            </>
+            ) : (
+              <>
+                <span
+                  className="font-display font-bold leading-none tabular-nums"
+                  style={{ fontSize: `${Math.min(34, baseFontPx + 14)}px`, color: textColor }}
+                >
+                  {remaining}
+                </span>
+                <span
+                  className="mt-1.5 text-[11px] font-medium leading-tight truncate max-w-full"
+                  style={{ color: mutedColor }}
+                >
+                  {remaining <= 1 ? 'tâche' : 'tâches'}
+                </span>
+              </>
+            )
+          ) : !note?.content?.trim() ? (
+            <span
+              className="w-12 h-12 rounded-full border-2 flex items-center justify-center"
+              style={{
+                borderColor: hexToRgba(textColor, 0.65),
+                backgroundColor: hexToRgba(textColor, 0.1),
+                color: textColor,
+              }}
+              aria-label="Écrire une note"
+            >
+              <Plus className="w-6 h-6 stroke-[2.2]" />
+            </span>
           ) : (
             <span
               className="font-display font-medium leading-snug line-clamp-3 break-words"
@@ -305,7 +336,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
         {/* Top row: subtle counter (LIST only) + open popup/edit button, zero title */}
         <div className="flex items-center justify-between gap-2 mb-1.5 shrink-0">
           <div className="min-w-0">
-            {widget.contentMode === 'LIST' && widget.format !== '2x1' && (
+            {widget.contentMode === 'LIST' && widget.format !== '2x1' && items.length > 0 && (
               <p
                 className="text-[11px] font-medium tabular-nums"
                 style={{ color: mutedColor }}
@@ -364,27 +395,65 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
                 draggable={false}
               />
             ) : (
-              <p className="text-xs text-center" style={{ color: mutedColor }}>
-                Touchez pour dessiner au doigt…
-              </p>
+              <span
+                className={`${
+                  widget.format === '2x1' ? 'w-10 h-10' : 'w-14 h-14'
+                } rounded-full border-2 flex items-center justify-center`}
+                style={{
+                  borderColor: hexToRgba(textColor, 0.65),
+                  backgroundColor: hexToRgba(textColor, 0.1),
+                  color: textColor,
+                }}
+                aria-label="Créer un dessin"
+              >
+                <Plus className={`${widget.format === '2x1' ? 'w-5 h-5' : 'w-7 h-7'} stroke-[2.2]`} />
+              </span>
             )}
           </div>
         ) : widget.contentMode === 'NOTE' ? (
-          <p
-            className={`leading-relaxed whitespace-pre-line flex-1 min-h-0 overflow-hidden ${contentLines}`}
-            style={{
-              fontSize: `${Math.max(11, baseFontPx - 1)}px`,
-              color: hexToRgba(textColor, 0.86),
-            }}
-          >
-            {note?.content?.trim() || 'Touchez pour rédiger votre note…'}
-          </p>
+          note?.content?.trim() ? (
+            <p
+              className={`leading-relaxed whitespace-pre-line flex-1 min-h-0 overflow-hidden ${contentLines}`}
+              style={{
+                fontSize: `${Math.max(11, baseFontPx - 1)}px`,
+                color: hexToRgba(textColor, 0.86),
+              }}
+            >
+              {note.content.trim()}
+            </p>
+          ) : (
+            <div className="flex-1 min-h-0 flex items-center justify-center">
+              <span
+                className={`${
+                  widget.format === '2x1' ? 'w-10 h-10' : 'w-14 h-14'
+                } rounded-full border-2 flex items-center justify-center`}
+                style={{
+                  borderColor: hexToRgba(textColor, 0.65),
+                  backgroundColor: hexToRgba(textColor, 0.1),
+                  color: textColor,
+                }}
+                aria-label="Écrire une note"
+              >
+                <Plus className={`${widget.format === '2x1' ? 'w-5 h-5' : 'w-7 h-7'} stroke-[2.2]`} />
+              </span>
+            </div>
+          )
         ) : (
-          <div className="flex flex-col gap-1.5 overflow-hidden flex-1 min-h-0">
+          <div className={`flex flex-col gap-1.5 overflow-hidden flex-1 min-h-0 ${items.length === 0 ? 'items-center justify-center' : ''}`}>
             {items.length === 0 ? (
-              <p className="text-xs" style={{ color: mutedColor }}>
-                Aucune tâche enregistrée.
-              </p>
+              <span
+                className={`${
+                  widget.format === '2x1' ? 'w-10 h-10' : 'w-14 h-14'
+                } rounded-full border-2 flex items-center justify-center`}
+                style={{
+                  borderColor: hexToRgba(textColor, 0.65),
+                  backgroundColor: hexToRgba(textColor, 0.1),
+                  color: textColor,
+                }}
+                aria-label="Créer une liste"
+              >
+                <Plus className={`${widget.format === '2x1' ? 'w-5 h-5' : 'w-7 h-7'} stroke-[2.2]`} />
+              </span>
             ) : (
               items.slice(0, maxListItems).map((item) => (
                 <button

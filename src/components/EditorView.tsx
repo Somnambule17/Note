@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  Bell,
+  BellRing,
   Check,
   Pin,
   Plus,
@@ -12,7 +14,12 @@ import type {
   WidgetConfig,
   WidgetContentMode,
 } from '../types/instants';
-import { countRemainingTasks, formatRelativeTimeFr, getNoteDisplayLabel } from '../utils/glass';
+import {
+  countRemainingTasks,
+  formatAlarmTimeFr,
+  formatRelativeTimeFr,
+  getNoteDisplayLabel,
+} from '../utils/glass';
 import { DrawingCanvas } from './DrawingCanvas';
 import { LiquidGlassWidgetCard } from './LiquidGlassWidgetCard';
 
@@ -46,7 +53,16 @@ export function EditorView({
   onOpenWidgetCustomizer,
 }: EditorViewProps) {
   const [newTaskText, setNewTaskText] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showAlarmPicker, setShowAlarmPicker] = useState(false);
+  const [alarmDraft, setAlarmDraft] = useState('');
   const activeNote = notes.find((n) => n.id === selectedNoteId) || notes[0] || null;
+
+  const toLocalInput = (ts: number) => {
+    const d = new Date(ts);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
   const linkedWidgets = activeNote
     ? widgets.filter((w) => w.noteId === activeNote.id)
     : [];
@@ -158,6 +174,35 @@ export function EditorView({
                 <span>Sauvegarde auto · {formatRelativeTimeFr(activeNote.updatedAt)}</span>
                 <button
                   type="button"
+                  onClick={() => {
+                    const base =
+                      activeNote.reminderAt && activeNote.reminderAt > Date.now()
+                        ? activeNote.reminderAt
+                        : Date.now() + 60 * 60 * 1000;
+                    setAlarmDraft(toLocalInput(base));
+                    setShowAlarmPicker((prev) => !prev);
+                  }}
+                  aria-label="Programmer une alarme"
+                  title={
+                    activeNote.reminderAt && activeNote.reminderAt > Date.now()
+                      ? `Alarme : ${formatAlarmTimeFr(activeNote.reminderAt)}`
+                      : 'Programmer une alarme'
+                  }
+                  className={`p-1.5 rounded-md cursor-pointer ${
+                    showAlarmPicker ||
+                    (activeNote.reminderAt && activeNote.reminderAt > Date.now())
+                      ? 'text-[#0F5CE0] dark:text-[#4C8DFF] bg-blue-500/10'
+                      : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {activeNote.reminderAt && activeNote.reminderAt > Date.now() ? (
+                    <BellRing className="w-4 h-4" />
+                  ) : (
+                    <Bell className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     onUpdateNote(activeNote.id, { isPinned: !activeNote.isPinned })
                   }
@@ -172,14 +217,87 @@ export function EditorView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDeleteNote(activeNote.id)}
+                  onClick={() => setConfirmDelete(true)}
                   aria-label="Supprimer cette note"
-                  className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                  title="Supprimer"
+                  className="p-1.5 rounded-md text-red-500 hover:bg-red-500/10 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
+
+            {showAlarmPicker && (
+              <div className="rounded-xl bg-slate-50 dark:bg-[#0B1018] border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="datetime-local"
+                    value={alarmDraft}
+                    onChange={(e) => setAlarmDraft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#121926] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setAlarmDraft(toLocalInput(Date.now() + 15 * 60 * 1000))}
+                    className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    +15 min
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAlarmDraft(toLocalInput(Date.now() + 60 * 60 * 1000))}
+                    className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    +1 h
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const t = new Date();
+                      t.setDate(t.getDate() + 1);
+                      t.setHours(9, 0, 0, 0);
+                      setAlarmDraft(toLocalInput(t.getTime()));
+                    }}
+                    className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    Demain 9h
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  {activeNote.reminderAt && activeNote.reminderAt > Date.now() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateNote(activeNote.id, { reminderAt: null });
+                        setShowAlarmPicker(false);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      Retirer
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parsed = new Date(alarmDraft).getTime();
+                      if (!Number.isNaN(parsed) && parsed > Date.now()) {
+                        if (
+                          typeof Notification !== 'undefined' &&
+                          Notification.permission === 'default'
+                        ) {
+                          Notification.requestPermission().catch(() => {});
+                        }
+                        onUpdateNote(activeNote.id, { reminderAt: parsed });
+                        setShowAlarmPicker(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F5CE0] dark:bg-[#4C8DFF] text-white dark:text-[#0B1018] text-xs font-semibold cursor-pointer"
+                  >
+                    Activer
+                  </button>
+                </div>
+              </div>
+            )}
 
             {activeNote.mode === 'DRAWING' ? (
               <DrawingCanvas
@@ -341,6 +459,54 @@ export function EditorView({
           )}
         </div>
       </aside>
+
+      {confirmDelete && activeNote && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={() => setConfirmDelete(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#121926] border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                Supprimer{' '}
+                {activeNote.mode === 'LIST'
+                  ? 'cette liste'
+                  : activeNote.mode === 'DRAWING'
+                    ? 'ce dessin'
+                    : 'cette note'}{' '}
+                ?
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Cette action est définitive.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="px-4 py-2 rounded-lg bg-white text-slate-900 border border-slate-300 hover:bg-slate-100 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Non
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDelete(false);
+                  onDeleteNote(activeNote.id);
+                }}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Oui
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

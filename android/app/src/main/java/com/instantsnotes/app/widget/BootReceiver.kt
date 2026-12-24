@@ -10,6 +10,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 NotesWidgetUpdater.updateAll(context)
+                NoteAlarmScheduler.rescheduleAll(context)
             }
         }
     }

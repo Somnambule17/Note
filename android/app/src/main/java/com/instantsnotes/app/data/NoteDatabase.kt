@@ -17,6 +17,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.instantsnotes.app.model.ContentMode
 import com.instantsnotes.app.model.GlassConfig
 import com.instantsnotes.app.model.GlassStyle
@@ -31,6 +33,7 @@ data class NoteEntity(
     val content: String,
     val mode: ContentMode,
     val drawingBase64: String? = null,
+    val reminderAt: Long? = null,
     val isPinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
@@ -235,6 +238,16 @@ interface NoteDao {
     @Query("UPDATE notes SET updatedAt = :timestamp WHERE id = :noteId")
     suspend fun touchNote(noteId: String, timestamp: Long = System.currentTimeMillis())
 
+    @Query("UPDATE notes SET reminderAt = :reminderAt, updatedAt = :timestamp WHERE id = :noteId")
+    suspend fun updateReminderAt(
+        noteId: String,
+        reminderAt: Long?,
+        timestamp: Long = System.currentTimeMillis()
+    )
+
+    @Query("SELECT * FROM notes WHERE reminderAt IS NOT NULL AND reminderAt > :now")
+    suspend fun getScheduledAlarms(now: Long): List<NoteEntity>
+
     @Query("SELECT COUNT(*) FROM notes")
     suspend fun countNotes(): Int
 }
@@ -266,7 +279,7 @@ interface WidgetConfigDao {
         ChecklistItemEntity::class,
         WidgetConfigEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -275,43 +288,18 @@ abstract class NoteDatabase : RoomDatabase() {
     abstract fun widgetConfigDao(): WidgetConfigDao
 
     suspend fun seedIfEmpty() {
-        if (noteDao().countNotes() > 0) return
-        val now = System.currentTimeMillis()
-        noteDao().upsertNote(
-            NoteEntity(
-                id = "note-courses",
-                title = "Courses de la semaine",
-                content = "Passer au marché samedi matin.",
-                mode = ContentMode.LIST,
-                isPinned = true,
-                createdAt = now,
-                updatedAt = now
-            )
-        )
-        noteDao().upsertChecklistItems(
-            listOf(
-                ChecklistItemEntity("c1", "note-courses", "Pain au levain", true, 0),
-                ChecklistItemEntity("c2", "note-courses", "Tomates grappes et basilic", false, 1),
-                ChecklistItemEntity("c3", "note-courses", "Café en grains", false, 2),
-                ChecklistItemEntity("c4", "note-courses", "Citrons bio", false, 3)
-            )
-        )
-        noteDao().upsertNote(
-            NoteEntity(
-                id = "note-idees",
-                title = "Mémo rapide",
-                content = "Toutes vos notes et réglages Liquid Glass restent stockés localement sur votre téléphone.",
-                mode = ContentMode.NOTE,
-                isPinned = false,
-                createdAt = now - 60_000L,
-                updatedAt = now - 60_000L
-            )
-        )
+        // Aucun message ou liste d'exemple pré-rempli : l'application démarre vide.
     }
 
     companion object {
         @Volatile
         private var INSTANCE: NoteDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN reminderAt INTEGER")
+            }
+        }
 
         fun getInstance(context: Context): NoteDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -319,7 +307,7 @@ abstract class NoteDatabase : RoomDatabase() {
                     context.applicationContext,
                     NoteDatabase::class.java,
                     "instants_notes.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
         }
     }

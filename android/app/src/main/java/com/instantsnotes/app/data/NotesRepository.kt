@@ -6,6 +6,7 @@ import com.instantsnotes.app.model.ContentMode
 import com.instantsnotes.app.model.NoteRecord
 import com.instantsnotes.app.model.StudioExportBundle
 import com.instantsnotes.app.model.WidgetConfig
+import com.instantsnotes.app.widget.NoteAlarmScheduler
 import com.instantsnotes.app.widget.NotesWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
@@ -54,8 +55,20 @@ class NotesRepository(
 
     suspend fun deleteNote(noteId: String) {
         val impacted = widgetDao.getWidgetsForNote(noteId)
+        NoteAlarmScheduler.cancel(context, noteId)
         noteDao.deleteNoteById(noteId)
         impacted.forEach { NotesWidgetUpdater.updateWidget(context, it.appWidgetId) }
+        BackupManager.scheduleAutoBackup(context, this)
+    }
+
+    suspend fun setNoteReminder(noteId: String, reminderAt: Long?) {
+        noteDao.updateReminderAt(noteId, reminderAt)
+        if (reminderAt != null && reminderAt > System.currentTimeMillis()) {
+            NoteAlarmScheduler.schedule(context, noteId, reminderAt)
+        } else {
+            NoteAlarmScheduler.cancel(context, noteId)
+        }
+        NotesWidgetUpdater.updateForNote(context, noteId)
         BackupManager.scheduleAutoBackup(context, this)
     }
 
@@ -147,6 +160,7 @@ class NotesRepository(
                 content = nwi.note.content,
                 mode = nwi.note.mode,
                 drawingBase64 = nwi.note.drawingBase64,
+                reminderAt = nwi.note.reminderAt,
                 items = nwi.sortedItems.map { item ->
                     ChecklistItemRecord(
                         id = item.id,
@@ -184,11 +198,17 @@ class NotesRepository(
                         content = n.content,
                         mode = n.mode,
                         drawingBase64 = n.drawingBase64,
+                        reminderAt = n.reminderAt,
                         isPinned = n.isPinned,
                         createdAt = n.createdAt,
                         updatedAt = n.updatedAt
                     )
                 )
+                if (n.reminderAt != null && n.reminderAt > System.currentTimeMillis()) {
+                    NoteAlarmScheduler.schedule(context, n.id, n.reminderAt)
+                } else {
+                    NoteAlarmScheduler.cancel(context, n.id)
+                }
                 if (n.items.isNotEmpty()) {
                     noteDao.upsertChecklistItems(
                         n.items.mapIndexed { idx, item ->

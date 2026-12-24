@@ -17,6 +17,7 @@ interface RawBackupNote {
   mode?: string;
   drawingBase64?: string | null;
   drawingDataUrl?: string | null;
+  reminderAt?: number | null;
   items?: RawBackupItem[];
   isPinned?: boolean;
   createdAt?: number;
@@ -102,6 +103,7 @@ export function parseBackupJson(jsonText: string): ParsedBackupResult {
       mode: normalizeMode(n.mode),
       items,
       drawingDataUrl,
+      reminderAt: typeof n.reminderAt === 'number' ? n.reminderAt : null,
       isPinned: Boolean(n.isPinned),
       createdAt: typeof n.createdAt === 'number' ? n.createdAt : now,
       updatedAt: typeof n.updatedAt === 'number' ? n.updatedAt : now,

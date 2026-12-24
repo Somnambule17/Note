@@ -24,13 +24,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +63,7 @@ import com.instantsnotes.app.data.NotesRepository
 import com.instantsnotes.app.model.ContentMode
 import com.instantsnotes.app.ui.ColorWheelPaletteRow
 import com.instantsnotes.app.ui.DrawingPad
+import com.instantsnotes.app.ui.NoteAlarmButton
 import com.instantsnotes.app.widget.NotesWidgetActions
 import com.instantsnotes.app.widget.NotesWidgetUpdater
 import kotlinx.coroutines.launch
@@ -87,6 +91,7 @@ class QuickNoteActivity : ComponentActivity() {
             var newTask by remember { mutableStateOf("") }
             var popupBgHex by remember { mutableStateOf("#101724") }
             var showBgPicker by remember { mutableStateOf(false) }
+            var showDeleteConfirm by remember { mutableStateOf(false) }
 
             fun applyNote(target: NoteWithItems?) {
                 if (target != null) {
@@ -97,7 +102,19 @@ class QuickNoteActivity : ComponentActivity() {
 
             suspend fun reload(keepNoteId: String? = null) {
                 repo.ensureSeeded()
-                val list = repo.getAllNotesSnapshot()
+                var list = repo.getAllNotesSnapshot()
+                if (list.isEmpty()) {
+                    val existingWidget = if (widgetId != -1) repo.getWidgetConfig(widgetId) else null
+                    val created = repo.createNote(
+                        title = "",
+                        content = "",
+                        mode = existingWidget?.contentMode ?: ContentMode.NOTE
+                    )
+                    if (existingWidget != null) {
+                        repo.saveWidgetConfig(existingWidget.copy(noteId = created.id))
+                    }
+                    list = repo.getAllNotesSnapshot()
+                }
                 allNotes = list
                 if (list.isEmpty()) return
                 val lookupId = keepNoteId ?: initialNoteId
@@ -296,6 +313,27 @@ class QuickNoteActivity : ComponentActivity() {
                                         onClick = { showBgPicker = !showBgPicker },
                                         label = { Text("Fond", fontSize = 11.sp) }
                                     )
+                                    if (current != null) {
+                                        Spacer(Modifier.width(4.dp))
+                                        NoteAlarmButton(
+                                            reminderAt = current.note.reminderAt,
+                                            onSetReminder = { ts ->
+                                                scope.launch {
+                                                    repo.setNoteReminder(current.note.id, ts)
+                                                    reload(current.note.id)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                if (current != null) {
+                                    IconButton(onClick = { showDeleteConfirm = true }) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Supprimer",
+                                            tint = Color(0xFFEF4444)
+                                        )
+                                    }
                                 }
                                 IconButton(onClick = { finish() }) {
                                     Icon(Icons.Default.Close, contentDescription = "Fermer")
@@ -488,6 +526,58 @@ class QuickNoteActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    }
+
+                    if (showDeleteConfirm && current != null) {
+                        val kindLabel = when (current.note.mode) {
+                            ContentMode.LIST -> "cette liste"
+                            ContentMode.DRAWING -> "ce dessin"
+                            ContentMode.NOTE -> "cette note"
+                        }
+                        AlertDialog(
+                            onDismissRequest = { showDeleteConfirm = false },
+                            title = { Text("Supprimer $kindLabel ?") },
+                            text = { Text("Cette action supprimera définitivement $kindLabel.") },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        val targetId = current.note.id
+                                        showDeleteConfirm = false
+                                        scope.launch {
+                                            repo.deleteNote(targetId)
+                                            val updated = repo.getAllNotesSnapshot()
+                                            allNotes = updated
+                                            if (updated.isEmpty()) {
+                                                finish()
+                                            } else {
+                                                val nextIdx = currentIndex.coerceAtMost(updated.lastIndex)
+                                                currentIndex = nextIdx
+                                                val nextNote = updated[nextIdx]
+                                                applyNote(nextNote)
+                                                syncWidgetToNote(nextNote)
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFDC2626),
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text("Oui")
+                                }
+                            },
+                            dismissButton = {
+                                OutlinedButton(
+                                    onClick = { showDeleteConfirm = false },
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = Color.White,
+                                        contentColor = Color(0xFF0F172A)
+                                    )
+                                ) {
+                                    Text("Non")
+                                }
+                            }
+                        )
                     }
                 }
             }

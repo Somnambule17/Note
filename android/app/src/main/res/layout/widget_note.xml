@@ -36,6 +36,14 @@
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
+            <ImageView
+                android:id="@+id/widget_compact_plus"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/app_name"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/widget_compact_primary"
                 android:layout_width="wrap_content"
@@ -151,6 +159,16 @@
             android:layout_weight="1"
             android:contentDescription="@string/app_name"
             android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/widget_empty_plus"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/app_name"
+            android:scaleType="centerInside"
             android:visibility="gone" />
 
         <TextView

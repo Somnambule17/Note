@@ -45,6 +45,34 @@ const STORAGE_KEYS = {
   theme: 'instants_notes_v2_theme',
 };
 
+const UNTOUCHED_SAMPLE_CONTENTS: Record<string, string> = {
+  'note-courses': 'Passer au marché samedi matin avant 10h pour les produits frais.',
+  'note-idees':
+    'Prioriser la rapidité des widgets 2×2 et 4×2 dès la première version.\nConserver un stockage 100 % local avec Room sans aucun compte requis.\nTester les bordures lumineuses sur Android 12, 13, 14 et 15.',
+  'note-routine': '',
+  'note-voyage':
+    'Départ gare de Lyon à 08h42 (voiture 14, place 32).\nCheck-in hébergement à partir de 15h00.\nPenser au chargeur USB-C et à la veste imperméable.',
+};
+
+function isUntouchedSampleNote(note: Note): boolean {
+  if (!(note.id in UNTOUCHED_SAMPLE_CONTENTS)) return false;
+  if (note.content !== UNTOUCHED_SAMPLE_CONTENTS[note.id]) return false;
+  if (note.drawingDataUrl) return false;
+  if (note.id === 'note-courses') {
+    return (
+      note.items.length === 5 &&
+      note.items[0]?.text === 'Pain au levain et beurre demi-sel'
+    );
+  }
+  if (note.id === 'note-routine') {
+    return (
+      note.items.length === 3 &&
+      note.items[0]?.text === 'Préparer le sac et la gourde'
+    );
+  }
+  return note.items.length === 0;
+}
+
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -65,7 +93,9 @@ const NAV_ITEMS: Array<{ id: AppTab; label: string; shortLabel: string; icon: ty
 
 export default function App() {
   const [notes, setNotes] = useState<Note[]>(() =>
-    loadFromStorage(STORAGE_KEYS.notes, INITIAL_NOTES)
+    loadFromStorage(STORAGE_KEYS.notes, INITIAL_NOTES).filter(
+      (n) => !isUntouchedSampleNote(n)
+    )
   );
   const [widgets, setWidgets] = useState<WidgetConfig[]>(() =>
     loadFromStorage(STORAGE_KEYS.widgets, INITIAL_WIDGETS)
@@ -78,10 +108,10 @@ export default function App() {
   );
   const [activeTab, setActiveTab] = useState<AppTab>('atelier');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(
-    () => INITIAL_NOTES[0].id
+    () => INITIAL_NOTES[0]?.id ?? null
   );
   const [selectedWidgetId, setSelectedWidgetId] = useState<number | null>(
-    () => INITIAL_WIDGETS[0].id
+    () => INITIAL_WIDGETS[0]?.id ?? null
   );
   const [renderMode, setRenderMode] = useState<'compose' | 'remoteviews'>('compose');
   const [popupWidgetId, setPopupWidgetId] = useState<number | null>(null);
@@ -155,8 +185,51 @@ export default function App() {
     setToast(message);
     window.setTimeout(() => {
       setToast((current) => (current === message ? null : current));
-    }, 2800);
+    }, 3400);
   }, []);
+
+  // Vérifie les alarmes de notes côté web (notification navigateur + alerte in-app)
+  useEffect(() => {
+    const checkAlarms = () => {
+      const now = Date.now();
+      const due = notesRef.current.filter(
+        (n) => typeof n.reminderAt === 'number' && n.reminderAt <= now
+      );
+      if (due.length === 0) return;
+
+      for (const n of due) {
+        const label =
+          n.mode === 'LIST'
+            ? n.items.find((i) => !i.isDone)?.text || 'Liste à consulter'
+            : n.mode === 'DRAWING'
+              ? 'Dessin à consulter'
+              : n.content.trim().slice(0, 80) || 'Note à consulter';
+        showToast(`Rappel : ${label}`);
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            new Notification(
+              n.mode === 'LIST'
+                ? 'Rappel · Liste'
+                : n.mode === 'DRAWING'
+                  ? 'Rappel · Dessin'
+                  : 'Rappel · Note',
+              { body: label }
+            );
+          } catch {
+            // Ignore notification errors in restricted iframes
+          }
+        }
+      }
+
+      const dueIds = new Set(due.map((n) => n.id));
+      setNotes((prev) =>
+        prev.map((n) => (dueIds.has(n.id) ? { ...n, reminderAt: null } : n))
+      );
+    };
+
+    const timer = window.setInterval(checkAlarms, 15000);
+    return () => window.clearInterval(timer);
+  }, [showToast]);
 
   const wallpaper = useMemo(
     () => WALLPAPER_THEMES.find((w) => w.id === wallpaperId) || WALLPAPER_THEMES[0],
@@ -384,6 +457,26 @@ export default function App() {
       setWidgets((prev) =>
         prev.map((w) =>
           w.id === widgetId ? { ...w, noteId: fallback.id, contentMode: fallback.mode } : w
+        )
+      );
+    } else {
+      const targetWidget = widgetsRef.current.find((w) => w.id === widgetId);
+      const now = Date.now();
+      const created: Note = {
+        id: `note-${now}`,
+        title: '',
+        content: '',
+        mode: targetWidget?.contentMode || 'NOTE',
+        items: [],
+        isPinned: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setNotes([created]);
+      setSelectedNoteId(created.id);
+      setWidgets((prev) =>
+        prev.map((w) =>
+          w.id === widgetId ? { ...w, noteId: created.id, contentMode: created.mode } : w
         )
       );
     }
@@ -713,6 +806,7 @@ export default function App() {
             onAddTask={handleAddTask}
             onToggleTask={handleToggleTask}
             onDeleteTask={handleDeleteTask}
+            onDeleteNote={handleDeleteNote}
             onChangeMode={handleChangePopupMode}
           />
         );

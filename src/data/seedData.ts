@@ -282,67 +282,14 @@ export const GLASS_PRESETS: GlassPreset[] = [
 
 const now = Date.now();
 
-export const INITIAL_NOTES: Note[] = [
-  {
-    id: 'note-courses',
-    title: 'Courses de la semaine',
-    content: 'Passer au marché samedi matin avant 10h pour les produits frais.',
-    mode: 'LIST',
-    isPinned: true,
-    createdAt: now - 1000 * 60 * 60 * 48,
-    updatedAt: now - 1000 * 60 * 18,
-    items: [
-      { id: 'c1', text: 'Pain au levain et beurre demi-sel', isDone: true, sortOrder: 0 },
-      { id: 'c2', text: 'Tomates grappes et basilic frais', isDone: false, sortOrder: 1 },
-      { id: 'c3', text: 'Café en grains torréfaction moyenne', isDone: false, sortOrder: 2 },
-      { id: 'c4', text: 'Citrons bio et huile d’olive', isDone: false, sortOrder: 3 },
-      { id: 'c5', text: 'Yaourts nature en pot en verre', isDone: true, sortOrder: 4 },
-    ],
-  },
-  {
-    id: 'note-idees',
-    title: 'Notes de réunion produit',
-    content:
-      'Prioriser la rapidité des widgets 2×2 et 4×2 dès la première version.\nConserver un stockage 100 % local avec Room sans aucun compte requis.\nTester les bordures lumineuses sur Android 12, 13, 14 et 15.',
-    mode: 'NOTE',
-    isPinned: true,
-    createdAt: now - 1000 * 60 * 60 * 24,
-    updatedAt: now - 1000 * 60 * 45,
-    items: [],
-  },
-  {
-    id: 'note-routine',
-    title: 'Routine du matin',
-    content: '',
-    mode: 'LIST',
-    isPinned: false,
-    createdAt: now - 1000 * 60 * 60 * 72,
-    updatedAt: now - 1000 * 60 * 120,
-    items: [
-      { id: 'r1', text: 'Préparer le sac et la gourde', isDone: true, sortOrder: 0 },
-      { id: 'r2', text: 'Relire les 3 priorités du jour', isDone: false, sortOrder: 1 },
-      { id: 'r3', text: 'Répondre aux messages urgents', isDone: false, sortOrder: 2 },
-    ],
-  },
-  {
-    id: 'note-voyage',
-    title: 'Week-end à Annecy',
-    content:
-      'Départ gare de Lyon à 08h42 (voiture 14, place 32).\nCheck-in hébergement à partir de 15h00.\nPenser au chargeur USB-C et à la veste imperméable.',
-    mode: 'NOTE',
-    isPinned: false,
-    createdAt: now - 1000 * 60 * 60 * 96,
-    updatedAt: now - 1000 * 60 * 240,
-    items: [],
-  },
-];
+export const INITIAL_NOTES: Note[] = [];
 
 export const INITIAL_WIDGETS: WidgetConfig[] = [
   {
     id: 101,
     name: 'Pastille courses',
     format: '1x1',
-    noteId: 'note-courses',
+    noteId: null,
     contentMode: 'LIST',
     glass: {
       transparency: 44,
@@ -373,7 +320,7 @@ export const INITIAL_WIDGETS: WidgetConfig[] = [
     id: 102,
     name: 'Bandeau réunion',
     format: '2x1',
-    noteId: 'note-idees',
+    noteId: null,
     contentMode: 'NOTE',
     glass: {
       transparency: 40,
@@ -404,7 +351,7 @@ export const INITIAL_WIDGETS: WidgetConfig[] = [
     id: 103,
     name: 'Liste du matin',
     format: '2x2',
-    noteId: 'note-routine',
+    noteId: null,
     contentMode: 'LIST',
     glass: {
       transparency: 38,
@@ -435,7 +382,7 @@ export const INITIAL_WIDGETS: WidgetConfig[] = [
     id: 104,
     name: 'Tableau courses',
     format: '4x2',
-    noteId: 'note-courses',
+    noteId: null,
     contentMode: 'LIST',
     glass: {
       transparency: 36,
@@ -466,7 +413,7 @@ export const INITIAL_WIDGETS: WidgetConfig[] = [
     id: 105,
     name: 'Grand mémo Annecy',
     format: '4x4',
-    noteId: 'note-voyage',
+    noteId: null,
     contentMode: 'NOTE',
     glass: {
       transparency: 40,

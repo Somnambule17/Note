@@ -69,7 +69,9 @@ function summarizeFile(path: string): string {
     'android/app/src/main/res/xml/data_extraction_rules.xml': 'Règles cloud-backup et transfert Android 12+ (base Room + DataStore).',
     'android/app/src/main/java/com/instantsnotes/app/widget/GlassWidgetRenderer.kt': 'Moteur Canvas haute densité Liquid Glass (même base que Instants).',
     'android/app/src/main/java/com/instantsnotes/app/widget/NotesWidgetProvider.kt': '5 widgets AppWidgetProvider + RemoteViews redimensionnables et interactifs.',
-    'android/app/src/main/java/com/instantsnotes/app/widget/BootReceiver.kt': 'Resynchronisation des widgets après redémarrage.',
+    'android/app/src/main/java/com/instantsnotes/app/widget/BootReceiver.kt': 'Resynchronisation des widgets et alarmes après redémarrage.',
+    'android/app/src/main/java/com/instantsnotes/app/widget/NoteAlarmScheduler.kt': 'Planification AlarmManager et notifications barre Android sur une note.',
+    'android/app/src/main/java/com/instantsnotes/app/ui/NoteAlarmControls.kt': 'Sélecteur date/heure Compose et demande de permission POST_NOTIFICATIONS.',
     'android/app/src/main/java/com/instantsnotes/app/QuickNoteActivity.kt': 'Popup translucide d’édition rapide depuis un widget (pattern DayDetailActivity).',
     'android/app/src/main/java/com/instantsnotes/app/WidgetConfigActivity.kt': 'Écran de configuration à l’ajout ou reconfiguration d’un widget.',
     'android/app/src/main/java/com/instantsnotes/app/MainActivity.kt': 'Application Compose Material 3 en français (4 onglets + sauvegarde/import JSON).',
@@ -94,6 +96,7 @@ export function buildStudioExportJson(
       drawingBase64: n.drawingDataUrl
         ? n.drawingDataUrl.replace(/^data:image\/png;base64,/, '')
         : null,
+      reminderAt: n.reminderAt ?? null,
       items: n.items.map((item, idx) => ({
         id: item.id,
         text: item.text,

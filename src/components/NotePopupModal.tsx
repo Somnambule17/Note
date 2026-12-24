@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
+  Bell,
+  BellRing,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -10,7 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import type { Note, WidgetContentMode } from '../types/instants';
-import { countRemainingTasks, getNoteDisplayLabel, hexToRgb, hexToRgba } from '../utils/glass';
+import {
+  countRemainingTasks,
+  formatAlarmTimeFr,
+  getNoteDisplayLabel,
+  hexToRgb,
+  hexToRgba,
+} from '../utils/glass';
 import { ColorWheel, hexToHsl, hslToHex } from './ColorWheel';
 import { DrawingCanvas } from './DrawingCanvas';
 
@@ -31,6 +39,12 @@ function isLightHex(hex: string): boolean {
   return (r * 0.299 + g * 0.587 + b * 0.114) > 155;
 }
 
+function toDatetimeLocalValue(timestamp: number): string {
+  const d = new Date(timestamp);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 interface NotePopupModalProps {
   note: Note | null;
   noteIndex: number;
@@ -43,6 +57,7 @@ interface NotePopupModalProps {
   onAddTask: (noteId: string, text: string) => void;
   onToggleTask: (noteId: string, itemId: string) => void;
   onDeleteTask: (noteId: string, itemId: string) => void;
+  onDeleteNote: (noteId: string) => void;
   onChangeMode: (noteId: string, mode: WidgetContentMode) => void;
 }
 
@@ -58,9 +73,11 @@ export function NotePopupModal({
   onAddTask,
   onToggleTask,
   onDeleteTask,
+  onDeleteNote,
   onChangeMode,
 }: NotePopupModalProps) {
   const [newTaskText, setNewTaskText] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [popupBgHex, setPopupBgHex] = useState<string>(() => {
     try {
       return window.localStorage.getItem(POPUP_BG_KEY) || '#0F1623';
@@ -70,6 +87,8 @@ export function NotePopupModal({
   });
   const [showBgPicker, setShowBgPicker] = useState(false);
   const [showBgWheel, setShowBgWheel] = useState(false);
+  const [showAlarmPicker, setShowAlarmPicker] = useState(false);
+  const [alarmDraft, setAlarmDraft] = useState<string>('');
 
   const updatePopupBg = (hex: string) => {
     const clean = hex.toUpperCase();
@@ -83,7 +102,14 @@ export function NotePopupModal({
 
   useEffect(() => {
     setNewTaskText('');
-  }, [note?.id]);
+    setConfirmDelete(false);
+    setShowAlarmPicker(false);
+    const base =
+      note?.reminderAt && note.reminderAt > Date.now()
+        ? note.reminderAt
+        : Date.now() + 60 * 60 * 1000;
+    setAlarmDraft(toDatetimeLocalValue(base));
+  }, [note?.id, note?.reminderAt]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -220,7 +246,45 @@ export function NotePopupModal({
 
             <button
               type="button"
-              onClick={() => setShowBgPicker((prev) => !prev)}
+              onClick={() => {
+                setShowAlarmPicker((prev) => !prev);
+                setShowBgPicker(false);
+              }}
+              aria-label="Programmer une alarme"
+              title={
+                note.reminderAt && note.reminderAt > Date.now()
+                  ? `Alarme : ${formatAlarmTimeFr(note.reminderAt)}`
+                  : 'Programmer une alarme'
+              }
+              className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                showAlarmPicker || (note.reminderAt && note.reminderAt > Date.now())
+                  ? 'border-[#60A5FA] text-[#60A5FA] bg-blue-500/15'
+                  : ''
+              }`}
+              style={{
+                borderColor:
+                  showAlarmPicker || (note.reminderAt && note.reminderAt > Date.now())
+                    ? undefined
+                    : borderCol,
+                color:
+                  showAlarmPicker || (note.reminderAt && note.reminderAt > Date.now())
+                    ? undefined
+                    : mutedFgColor,
+              }}
+            >
+              {note.reminderAt && note.reminderAt > Date.now() ? (
+                <BellRing className="w-4 h-4" />
+              ) : (
+                <Bell className="w-4 h-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowBgPicker((prev) => !prev);
+                setShowAlarmPicker(false);
+              }}
               aria-label="Couleur d'arrière-plan de la fenêtre"
               title="Couleur d'arrière-plan"
               className={`p-2 rounded-xl border transition-colors cursor-pointer ${
@@ -255,6 +319,17 @@ export function NotePopupModal({
 
             <button
               type="button"
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Supprimer cette note"
+              title="Supprimer"
+              className="p-2 rounded-xl border transition-colors cursor-pointer hover:bg-red-500/15 hover:border-red-500/50 text-red-500"
+              style={{ borderColor: borderCol }}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={onClose}
               aria-label="Fermer la fenêtre"
               className="p-2 rounded-xl border transition-colors cursor-pointer hover:opacity-80"
@@ -264,6 +339,92 @@ export function NotePopupModal({
             </button>
           </div>
         </header>
+
+        {/* Sélecteur d'alarme (notification barre Android / navigateur) */}
+        {showAlarmPicker && (
+          <div
+            className="px-5 sm:px-6 py-3 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
+            style={{ backgroundColor: panelBg, borderColor: borderCol }}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="datetime-local"
+                value={alarmDraft}
+                onChange={(e) => setAlarmDraft(e.target.value)}
+                style={{
+                  backgroundColor: panelBg,
+                  borderColor: borderCol,
+                  color: fgColor,
+                }}
+                className="px-2.5 py-1.5 rounded-lg border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#60A5FA]/40"
+              />
+              <button
+                type="button"
+                onClick={() => setAlarmDraft(toDatetimeLocalValue(Date.now() + 15 * 60 * 1000))}
+                style={{ borderColor: borderCol, color: fgColor }}
+                className="px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer hover:opacity-80"
+              >
+                +15 min
+              </button>
+              <button
+                type="button"
+                onClick={() => setAlarmDraft(toDatetimeLocalValue(Date.now() + 60 * 60 * 1000))}
+                style={{ borderColor: borderCol, color: fgColor }}
+                className="px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer hover:opacity-80"
+              >
+                +1 h
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const t = new Date();
+                  t.setDate(t.getDate() + 1);
+                  t.setHours(9, 0, 0, 0);
+                  setAlarmDraft(toDatetimeLocalValue(t.getTime()));
+                }}
+                style={{ borderColor: borderCol, color: fgColor }}
+                className="px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer hover:opacity-80"
+              >
+                Demain 9h
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              {note.reminderAt && note.reminderAt > Date.now() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateNote(note.id, { reminderAt: null });
+                    setShowAlarmPicker(false);
+                  }}
+                  style={{ borderColor: borderCol, color: fgColor }}
+                  className="px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer hover:opacity-80"
+                >
+                  Retirer
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const parsed = new Date(alarmDraft).getTime();
+                  if (!Number.isNaN(parsed) && parsed > Date.now()) {
+                    if (
+                      typeof Notification !== 'undefined' &&
+                      Notification.permission === 'default'
+                    ) {
+                      Notification.requestPermission().catch(() => {});
+                    }
+                    onUpdateNote(note.id, { reminderAt: parsed });
+                    setShowAlarmPicker(false);
+                  }
+                }}
+                style={{ backgroundColor: accentBg, color: accentFg }}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer hover:opacity-90"
+              >
+                Activer
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Sélecteur d'arrière-plan de la popup (pastilles + roue chromatique) */}
         {showBgPicker && (
@@ -451,6 +612,60 @@ export function NotePopupModal({
           </button>
         </footer>
       </div>
+
+      {confirmDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={(e) => {
+            e.stopPropagation();
+            setConfirmDelete(false);
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#121926] border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                Supprimer{' '}
+                {note.mode === 'LIST'
+                  ? 'cette liste'
+                  : note.mode === 'DRAWING'
+                    ? 'ce dessin'
+                    : 'cette note'}{' '}
+                ?
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Cette action est définitive.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="px-4 py-2 rounded-lg bg-white text-slate-900 border border-slate-300 hover:bg-slate-100 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Non
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDelete(false);
+                  onDeleteNote(note.id);
+                  if (noteCount <= 1) {
+                    onClose();
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Oui
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

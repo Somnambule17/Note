@@ -95,6 +95,7 @@ data class NoteRecord(
     val content: String = "",
     val mode: ContentMode = ContentMode.NOTE,
     val drawingBase64: String? = null,
+    val reminderAt: Long? = null,
     val items: List<ChecklistItemRecord> = emptyList(),
     val isPinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),

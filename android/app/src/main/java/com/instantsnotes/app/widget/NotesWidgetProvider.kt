@@ -6,7 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
@@ -120,6 +123,40 @@ object NotesWidgetUpdater {
         NotesWidget4x2Provider::class.java -> WidgetFormat.W4X2
         NotesWidget4x4Provider::class.java -> WidgetFormat.W4X4
         else -> WidgetFormat.W2X2
+    }
+
+    private fun renderEmptyPlusBitmap(color: Int, sizePx: Int): Bitmap {
+        val safeSize = sizePx.coerceIn(64, 240)
+        val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val cx = safeSize / 2f
+        val cy = safeSize / 2f
+        val strokeWidth = (safeSize * 0.055f).coerceAtLeast(3f)
+        val radius = (safeSize / 2f) - strokeWidth
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            this.color = ColorUtils.setAlphaComponent(color, 26)
+        }
+        canvas.drawCircle(cx, cy, radius, fillPaint)
+
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            this.color = ColorUtils.setAlphaComponent(color, 185)
+        }
+        canvas.drawCircle(cx, cy, radius, ringPaint)
+
+        val plusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.strokeWidth = (safeSize * 0.07f).coerceAtLeast(4f)
+            strokeCap = Paint.Cap.ROUND
+            this.color = ColorUtils.setAlphaComponent(color, 235)
+        }
+        val arm = radius * 0.46f
+        canvas.drawLine(cx - arm, cy, cx + arm, cy, plusPaint)
+        canvas.drawLine(cx, cy - arm, cx, cy + arm, plusPaint)
+        return bitmap
     }
 
     internal suspend fun renderWidgetBlocking(
@@ -249,13 +286,27 @@ object NotesWidgetUpdater {
             } else {
                 null
             }
+            val isNoteEmpty = effectiveMode == ContentMode.NOTE &&
+                noteWithItems?.note?.content.isNullOrBlank()
+            val isListEmpty = effectiveMode == ContentMode.LIST && items.isEmpty()
+            val isDrawingEmpty = effectiveMode == ContentMode.DRAWING && drawingBitmap == null
+
             if (effectiveMode == ContentMode.DRAWING && drawingBitmap != null) {
                 views.setViewVisibility(R.id.widget_compact_drawing, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_compact_plus, View.GONE)
                 views.setImageViewBitmap(R.id.widget_compact_drawing, drawingBitmap)
                 views.setViewVisibility(R.id.widget_compact_primary, View.GONE)
                 views.setViewVisibility(R.id.widget_compact_secondary, View.GONE)
+            } else if (isNoteEmpty || isListEmpty || isDrawingEmpty) {
+                views.setViewVisibility(R.id.widget_compact_drawing, View.GONE)
+                views.setViewVisibility(R.id.widget_compact_primary, View.GONE)
+                views.setViewVisibility(R.id.widget_compact_secondary, View.GONE)
+                views.setViewVisibility(R.id.widget_compact_plus, View.VISIBLE)
+                val plusBmp = renderEmptyPlusBitmap(primaryColor, (48 * density).toInt())
+                views.setImageViewBitmap(R.id.widget_compact_plus, plusBmp)
             } else {
                 views.setViewVisibility(R.id.widget_compact_drawing, View.GONE)
+                views.setViewVisibility(R.id.widget_compact_plus, View.GONE)
                 views.setViewVisibility(R.id.widget_compact_primary, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_compact_secondary, View.VISIBLE)
                 if (effectiveMode == ContentMode.LIST) {
@@ -264,9 +315,6 @@ object NotesWidgetUpdater {
                         R.id.widget_compact_secondary,
                         if (remaining <= 1) "tâche" else "tâches"
                     )
-                } else if (effectiveMode == ContentMode.DRAWING) {
-                    views.setTextViewText(R.id.widget_compact_primary, "Dessin")
-                    views.setTextViewText(R.id.widget_compact_secondary, "")
                 } else {
                     views.setTextViewText(R.id.widget_compact_primary, notePreview)
                     views.setTextViewText(R.id.widget_compact_secondary, "Note")
@@ -317,49 +365,71 @@ object NotesWidgetUpdater {
         }
 
         val activeMode = noteWithItems?.note?.mode ?: configEntity.contentMode
+        val emptyPlusDp = if (resolvedFormat == WidgetFormat.W2X1) 42 else 62
         if (activeMode == ContentMode.DRAWING) {
             views.setViewVisibility(R.id.widget_tasks_container, View.GONE)
             views.setViewVisibility(R.id.widget_counter, View.GONE)
             val drawingBitmap = decodeDrawingBitmap(noteWithItems?.note?.drawingBase64)
             if (drawingBitmap != null) {
                 views.setViewVisibility(R.id.widget_body_note, View.GONE)
+                views.setViewVisibility(R.id.widget_empty_plus, View.GONE)
                 views.setViewVisibility(R.id.widget_drawing_image, View.VISIBLE)
                 views.setImageViewBitmap(R.id.widget_drawing_image, drawingBitmap)
             } else {
                 views.setViewVisibility(R.id.widget_drawing_image, View.GONE)
-                views.setViewVisibility(R.id.widget_body_note, View.VISIBLE)
-                views.setTextViewText(R.id.widget_body_note, "Touchez pour dessiner au doigt…")
-                views.setTextColor(R.id.widget_body_note, mutedColor)
-                views.setTextViewTextSize(R.id.widget_body_note, TypedValue.COMPLEX_UNIT_SP, bodySize)
+                views.setViewVisibility(R.id.widget_body_note, View.GONE)
+                views.setViewVisibility(R.id.widget_empty_plus, View.VISIBLE)
+                views.setImageViewBitmap(
+                    R.id.widget_empty_plus,
+                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt())
+                )
             }
         } else if (activeMode == ContentMode.NOTE) {
             views.setViewVisibility(R.id.widget_drawing_image, View.GONE)
             views.setViewVisibility(R.id.widget_tasks_container, View.GONE)
-            views.setViewVisibility(R.id.widget_body_note, View.VISIBLE)
             views.setViewVisibility(R.id.widget_counter, View.GONE)
-            views.setTextViewText(
-                R.id.widget_body_note,
-                noteWithItems?.note?.content?.ifBlank { "Touchez pour écrire votre note…" }
-                    ?: "Aucune note associée."
-            )
-            views.setTextColor(R.id.widget_body_note, mutedColor)
-            views.setTextViewTextSize(R.id.widget_body_note, TypedValue.COMPLEX_UNIT_SP, bodySize)
-            val maxLines = when (resolvedFormat) {
-                WidgetFormat.W2X1 -> 1
-                WidgetFormat.W2X2 -> 4
-                WidgetFormat.W4X2 -> 4
-                else -> 12
+            val text = noteWithItems?.note?.content?.trim().orEmpty()
+            if (text.isEmpty()) {
+                views.setViewVisibility(R.id.widget_body_note, View.GONE)
+                views.setViewVisibility(R.id.widget_empty_plus, View.VISIBLE)
+                views.setImageViewBitmap(
+                    R.id.widget_empty_plus,
+                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt())
+                )
+            } else {
+                views.setViewVisibility(R.id.widget_empty_plus, View.GONE)
+                views.setViewVisibility(R.id.widget_body_note, View.VISIBLE)
+                views.setTextViewText(R.id.widget_body_note, text)
+                views.setTextColor(R.id.widget_body_note, mutedColor)
+                views.setTextViewTextSize(R.id.widget_body_note, TypedValue.COMPLEX_UNIT_SP, bodySize)
+                val maxLines = when (resolvedFormat) {
+                    WidgetFormat.W2X1 -> 1
+                    WidgetFormat.W2X2 -> 4
+                    WidgetFormat.W4X2 -> 4
+                    else -> 12
+                }
+                views.setInt(R.id.widget_body_note, "setMaxLines", maxLines)
             }
-            views.setInt(R.id.widget_body_note, "setMaxLines", maxLines)
         } else {
             views.setViewVisibility(R.id.widget_drawing_image, View.GONE)
             views.setViewVisibility(R.id.widget_body_note, View.GONE)
-            views.setViewVisibility(R.id.widget_tasks_container, View.VISIBLE)
-            views.setViewVisibility(R.id.widget_counter, View.VISIBLE)
-            views.setTextViewText(
-                R.id.widget_counter,
-                if (remaining == 0) "Tout fait" else "$remaining rest."
-            )
+            if (items.isEmpty()) {
+                views.setViewVisibility(R.id.widget_tasks_container, View.GONE)
+                views.setViewVisibility(R.id.widget_counter, View.GONE)
+                views.setViewVisibility(R.id.widget_empty_plus, View.VISIBLE)
+                views.setImageViewBitmap(
+                    R.id.widget_empty_plus,
+                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt())
+                )
+            } else {
+                views.setViewVisibility(R.id.widget_empty_plus, View.GONE)
+                views.setViewVisibility(R.id.widget_tasks_container, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_counter, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_counter,
+                    if (remaining == 0) "Tout fait" else "$remaining rest."
+                )
+            }
 
             val maxTasks = when (resolvedFormat) {
                 WidgetFormat.W2X1 -> 1

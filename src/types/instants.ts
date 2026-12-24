@@ -20,6 +20,7 @@ export interface Note {
   mode: WidgetContentMode;
   items: ChecklistItem[];
   drawingDataUrl?: string;
+  reminderAt?: number | null;
   isPinned: boolean;
   createdAt: number;
   updatedAt: number;
