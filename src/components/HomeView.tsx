@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CheckSquare,
   PenTool,
@@ -8,6 +8,7 @@ import {
   Trash2,
   ArrowRight,
   Download,
+  Upload,
 } from 'lucide-react';
 import type { Note, WallpaperTheme, WidgetConfig, WidgetContentMode } from '../types/instants';
 import { countRemainingTasks, formatRelativeTimeFr } from '../utils/glass';
@@ -27,6 +28,8 @@ interface HomeViewProps {
   onOpenWidgetCustomizer: (widgetId: number) => void;
   onOpenProjectTab: () => void;
   onDownloadZip: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
 }
 
 export function HomeView({
@@ -43,8 +46,11 @@ export function HomeView({
   onOpenWidgetCustomizer,
   onOpenProjectTab,
   onDownloadZip,
+  onExportBackup,
+  onImportBackup,
 }: HomeViewProps) {
   const [query, setQuery] = useState('');
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const [filter, setFilter] = useState<'all' | 'NOTE' | 'LIST' | 'DRAWING' | 'pinned'>('all');
 
   const filteredNotes = notes
@@ -245,6 +251,35 @@ export function HomeView({
               <PenTool className="w-3.5 h-3.5" />
               Nouveau dessin
             </button>
+            <button
+              type="button"
+              onClick={onExportBackup}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Sauvegarder
+            </button>
+            <button
+              type="button"
+              onClick={() => restoreInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Restaurer
+            </button>
+            <input
+              ref={restoreInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  onImportBackup(file);
+                }
+                e.target.value = '';
+              }}
+            />
           </div>
         </div>
 

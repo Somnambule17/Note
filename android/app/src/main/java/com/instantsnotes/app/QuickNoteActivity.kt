@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import com.instantsnotes.app.data.BackupManager
 import com.instantsnotes.app.data.ConfigStore
 import com.instantsnotes.app.data.NoteWithItems
 import com.instantsnotes.app.data.NotesRepository
@@ -314,6 +315,7 @@ class QuickNoteActivity : ComponentActivity() {
                                         popupBgHex = hex
                                         scope.launch {
                                             ConfigStore.savePopupBgHex(this@QuickNoteActivity, hex)
+                                            BackupManager.scheduleAutoBackup(this@QuickNoteActivity, repo)
                                         }
                                     },
                                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)

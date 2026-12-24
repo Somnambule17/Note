@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.instantsnotes.app.model.AppThemeMode
@@ -31,6 +32,8 @@ object ConfigStore {
         val AUTO_SAVE = booleanPreferencesKey("auto_save_enabled")
         val DEFAULT_GLASS_JSON = stringPreferencesKey("default_glass_json")
         val POPUP_BG_HEX = stringPreferencesKey("popup_bg_hex")
+        val BACKUP_FILE_URI = stringPreferencesKey("backup_file_uri")
+        val BACKUP_LAST_SAVED_AT = longPreferencesKey("backup_last_saved_at")
     }
 
     val json = Json {
@@ -81,6 +84,31 @@ object ConfigStore {
 
     suspend fun loadPopupBgHex(context: Context): String {
         return context.instantsDataStore.data.first()[Keys.POPUP_BG_HEX] ?: "#101724"
+    }
+
+    fun observeBackupFileUri(context: Context): Flow<String?> =
+        context.instantsDataStore.data.map { prefs -> prefs[Keys.BACKUP_FILE_URI] }
+
+    suspend fun saveBackupFileUri(context: Context, uri: String?) {
+        context.instantsDataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(Keys.BACKUP_FILE_URI)
+            } else {
+                prefs[Keys.BACKUP_FILE_URI] = uri
+            }
+        }
+    }
+
+    suspend fun loadBackupFileUri(context: Context): String? =
+        context.instantsDataStore.data.first()[Keys.BACKUP_FILE_URI]
+
+    fun observeBackupLastSavedAt(context: Context): Flow<Long?> =
+        context.instantsDataStore.data.map { prefs -> prefs[Keys.BACKUP_LAST_SAVED_AT] }
+
+    suspend fun saveBackupLastSavedAt(context: Context, timestamp: Long) {
+        context.instantsDataStore.edit { prefs ->
+            prefs[Keys.BACKUP_LAST_SAVED_AT] = timestamp
+        }
     }
 
     fun decodeBundle(jsonText: String): Result<StudioExportBundle> = runCatching {

@@ -1,8 +1,11 @@
 package com.instantsnotes.app
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,9 +62,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.instantsnotes.app.data.BackupManager
 import com.instantsnotes.app.data.ConfigStore
 import com.instantsnotes.app.data.NoteEntity
 import com.instantsnotes.app.data.NoteWithItems
@@ -75,6 +80,9 @@ import com.instantsnotes.app.ui.DrawingPad
 import com.instantsnotes.app.widget.GlassWidgetRenderer
 import com.instantsnotes.app.widget.NotesWidgetActions
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val LightPalette = lightColorScheme(
     primary = Color(0xFF0F5CE0),
@@ -198,6 +206,7 @@ private fun InstantsNotesRoot(
                 AppSection.HOME -> HomeTab(
                     notes = notes,
                     widgets = widgets,
+                    repository = repository,
                     onOpenNote = { id ->
                         selectedNoteId = id
                         section = AppSection.EDITOR
@@ -260,11 +269,51 @@ private fun InstantsNotesRoot(
 private fun HomeTab(
     notes: List<NoteWithItems>,
     widgets: List<WidgetConfigEntity>,
+    repository: NotesRepository,
     onOpenNote: (String) -> Unit,
     onCreateNote: (ContentMode) -> Unit,
     onDeleteNote: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val backupUriString by ConfigStore.observeBackupFileUri(context)
+        .collectAsState(initial = null)
+    val backupLastSavedAt by ConfigStore.observeBackupLastSavedAt(context)
+        .collectAsState(initial = null)
+
     var query by remember { mutableStateOf("") }
+    var showBackupPanel by remember { mutableStateOf(false) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        BackupManager.takePersistablePermission(context, uri, writable = true)
+        scope.launch {
+            ConfigStore.saveBackupFileUri(context, uri.toString())
+            val res = BackupManager.writeBackupToUri(context, uri, repository)
+            backupMessage = res.fold(
+                onSuccess = { "Sauvegarde auto activée et fichier enregistré." },
+                onFailure = { err -> "Erreur d'écriture : ${err.message}" }
+            )
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        BackupManager.takePersistablePermission(context, uri, writable = false)
+        scope.launch {
+            val res = BackupManager.readBackupFromUri(context, uri, repository)
+            backupMessage = res.fold(
+                onSuccess = { count -> "$count note(s), liste(s) ou dessin(s) restauré(s)." },
+                onFailure = { err -> "Fichier invalide : ${err.message}" }
+            )
+        }
+    }
+
     val filtered = notes.filter { entry ->
         query.isBlank() ||
             entry.note.content.contains(query, ignoreCase = true) ||
@@ -277,7 +326,102 @@ private fun HomeTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Instants Notes", style = MaterialTheme.typography.headlineMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Instants Notes", style = MaterialTheme.typography.headlineMedium)
+            FilterChip(
+                selected = showBackupPanel || !backupUriString.isNullOrBlank(),
+                onClick = { showBackupPanel = !showBackupPanel },
+                label = {
+                    Text(if (backupUriString.isNullOrBlank()) "Sauvegarde" else "Sauvegarde ✓")
+                }
+            )
+        }
+
+        if (showBackupPanel) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Sauvegarde & restauration sur le téléphone",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    val statusText = if (backupUriString.isNullOrBlank()) {
+                        "Choisissez un fichier JSON (Documents ou Téléchargements) pour sauvegarder automatiquement toutes vos notes, listes, dessins et réglages."
+                    } else {
+                        val dateLabel = backupLastSavedAt?.let { ts ->
+                            SimpleDateFormat("dd/MM à HH:mm", Locale.FRANCE).format(Date(ts))
+                        } ?: "en attente"
+                        "Sauvegarde automatique active · Dernière : $dateLabel"
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                createBackupLauncher.launch(BackupManager.DEFAULT_FILE_NAME)
+                            }
+                        ) {
+                            Text(if (backupUriString.isNullOrBlank()) "Choisir fichier" else "Changer fichier")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                openBackupLauncher.launch(
+                                    arrayOf("application/json", "text/plain", "*/*")
+                                )
+                            }
+                        ) {
+                            Text("Restaurer")
+                        }
+                    }
+                    if (!backupUriString.isNullOrBlank()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = {
+                                    val uri = runCatching { Uri.parse(backupUriString) }.getOrNull()
+                                    if (uri != null) {
+                                        scope.launch {
+                                            val res = BackupManager.writeBackupToUri(context, uri, repository)
+                                            backupMessage = res.fold(
+                                                onSuccess = { "Sauvegarde mise à jour." },
+                                                onFailure = { err -> "Erreur : ${err.message}" }
+                                            )
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text("Sauvegarder maintenant")
+                            }
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        ConfigStore.saveBackupFileUri(context, null)
+                                        backupMessage = "Sauvegarde automatique désactivée (le fichier reste sur le téléphone)."
+                                    }
+                                }
+                            ) {
+                                Text("Dissocier")
+                            }
+                        }
+                    }
+                    backupMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
 
         OutlinedTextField(
             value = query,

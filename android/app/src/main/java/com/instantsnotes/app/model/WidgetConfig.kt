@@ -115,6 +115,8 @@ data class WidgetConfig(
 @Serializable
 data class StudioExportBundle(
     val version: Int = 1,
+    val exportedAt: Long? = null,
+    val popupBgHex: String? = null,
     val notes: List<NoteRecord> = emptyList(),
     val widgets: List<WidgetConfig> = emptyList()
 )

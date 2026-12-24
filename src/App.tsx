@@ -32,6 +32,11 @@ import type {
   WidgetContentMode,
   WidgetFormat,
 } from './types/instants';
+import {
+  downloadBackupFile,
+  parseBackupJson,
+  saveRestoredPopupBg,
+} from './utils/backup';
 
 const STORAGE_KEYS = {
   notes: 'instants_notes_v1_notes',
@@ -428,6 +433,46 @@ export default function App() {
     }
   };
 
+  const handleExportBackup = () => {
+    try {
+      downloadBackupFile(notes, widgets);
+      showToast('Sauvegarde enregistrée (instants_notes_sauvegarde.json)');
+    } catch {
+      showToast('Impossible de créer le fichier de sauvegarde.');
+    }
+  };
+
+  const handleImportBackup = async (file: File) => {
+    try {
+      const text = await file.text();
+      const restored = parseBackupJson(text);
+      setNotes((prev) => {
+        const byId = new Map<string, Note>();
+        for (const n of prev) byId.set(n.id, n);
+        for (const n of restored.notes) byId.set(n.id, n);
+        return Array.from(byId.values()).sort((a, b) => {
+          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+          return b.updatedAt - a.updatedAt;
+        });
+      });
+      if (restored.notes.length > 0) {
+        setSelectedNoteId(restored.notes[0].id);
+      }
+      if (restored.widgets.length > 0) {
+        setWidgets((prev) => {
+          const byId = new Map<number, WidgetConfig>();
+          for (const w of prev) byId.set(w.id, w);
+          for (const w of restored.widgets) byId.set(w.id, w);
+          return Array.from(byId.values());
+        });
+      }
+      saveRestoredPopupBg(restored.popupBgHex);
+      showToast(`${restored.notes.length} note(s), liste(s) ou dessin(s) restauré(s)`);
+    } catch {
+      showToast('Fichier de sauvegarde invalide.');
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F5F7FA] dark:bg-[#080B10] text-slate-900 dark:text-slate-100">
       {/* Strict 3-zone Top Bar Contract */}
@@ -538,6 +583,8 @@ export default function App() {
             onOpenWidgetCustomizer={handleOpenWidgetCustomizer}
             onOpenProjectTab={() => setActiveTab('projet')}
             onDownloadZip={handleDownloadZip}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
           />
         )}
 

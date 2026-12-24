@@ -63,20 +63,29 @@ function summarizeFile(path: string): string {
     'android/app/src/main/java/com/instantsnotes/app/model/WidgetConfig.kt': 'Modèles @Serializable identiques au JSON du studio web.',
     'android/app/src/main/java/com/instantsnotes/app/data/NoteDatabase.kt': 'Base locale Room (notes, checklist_items, widget_configs).',
     'android/app/src/main/java/com/instantsnotes/app/data/ConfigStore.kt': 'Préférences DataStore et import/export JSON (pattern Instants).',
+    'android/app/src/main/java/com/instantsnotes/app/data/BackupManager.kt': 'Sauvegarde auto SAF et restauration JSON des notes, listes, dessins et réglages.',
     'android/app/src/main/java/com/instantsnotes/app/data/NotesRepository.kt': 'Source unique de vérité + rafraîchissement automatique des widgets.',
+    'android/app/src/main/res/xml/backup_rules.xml': 'Règles Auto Backup Android ≤ 11 (base Room + DataStore).',
+    'android/app/src/main/res/xml/data_extraction_rules.xml': 'Règles cloud-backup et transfert Android 12+ (base Room + DataStore).',
     'android/app/src/main/java/com/instantsnotes/app/widget/GlassWidgetRenderer.kt': 'Moteur Canvas haute densité Liquid Glass (même base que Instants).',
     'android/app/src/main/java/com/instantsnotes/app/widget/NotesWidgetProvider.kt': '5 widgets AppWidgetProvider + RemoteViews redimensionnables et interactifs.',
     'android/app/src/main/java/com/instantsnotes/app/widget/BootReceiver.kt': 'Resynchronisation des widgets après redémarrage.',
     'android/app/src/main/java/com/instantsnotes/app/QuickNoteActivity.kt': 'Popup translucide d’édition rapide depuis un widget (pattern DayDetailActivity).',
     'android/app/src/main/java/com/instantsnotes/app/WidgetConfigActivity.kt': 'Écran de configuration à l’ajout ou reconfiguration d’un widget.',
-    'android/app/src/main/java/com/instantsnotes/app/MainActivity.kt': 'Application Compose Material 3 en français (4 onglets + import JSON).',
+    'android/app/src/main/java/com/instantsnotes/app/MainActivity.kt': 'Application Compose Material 3 en français (4 onglets + sauvegarde/import JSON).',
   };
   return summaries[path] || 'Fichier source natif Android.';
 }
 
-export function buildStudioExportJson(notes: Note[], widgets: WidgetConfig[]): string {
+export function buildStudioExportJson(
+  notes: Note[],
+  widgets: WidgetConfig[],
+  popupBgHex?: string | null
+): string {
   const bundle = {
     version: 1,
+    exportedAt: Date.now(),
+    ...(popupBgHex ? { popupBgHex } : {}),
     notes: notes.map((n) => ({
       id: n.id,
       title: n.title,

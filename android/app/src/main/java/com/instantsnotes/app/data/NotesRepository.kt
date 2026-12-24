@@ -33,6 +33,7 @@ class NotesRepository(
         val updated = note.copy(updatedAt = System.currentTimeMillis())
         noteDao.upsertNote(updated)
         NotesWidgetUpdater.updateForNote(context, updated.id)
+        BackupManager.scheduleAutoBackup(context, this)
     }
 
     suspend fun createNote(
@@ -47,6 +48,7 @@ class NotesRepository(
             mode = mode
         )
         noteDao.upsertNote(entity)
+        BackupManager.scheduleAutoBackup(context, this)
         return entity
     }
 
@@ -54,6 +56,7 @@ class NotesRepository(
         val impacted = widgetDao.getWidgetsForNote(noteId)
         noteDao.deleteNoteById(noteId)
         impacted.forEach { NotesWidgetUpdater.updateWidget(context, it.appWidgetId) }
+        BackupManager.scheduleAutoBackup(context, this)
     }
 
     suspend fun addChecklistItem(noteId: String, text: String, sortOrder: Int) {
@@ -70,23 +73,27 @@ class NotesRepository(
         )
         noteDao.touchNote(noteId)
         NotesWidgetUpdater.updateForNote(context, noteId)
+        BackupManager.scheduleAutoBackup(context, this)
     }
 
     suspend fun toggleChecklistItem(noteId: String, itemId: String) {
         noteDao.toggleChecklistItem(itemId)
         noteDao.touchNote(noteId)
         NotesWidgetUpdater.updateForNote(context, noteId)
+        BackupManager.scheduleAutoBackup(context, this)
     }
 
     suspend fun deleteChecklistItem(noteId: String, itemId: String) {
         noteDao.deleteChecklistItem(itemId)
         noteDao.touchNote(noteId)
         NotesWidgetUpdater.updateForNote(context, noteId)
+        BackupManager.scheduleAutoBackup(context, this)
     }
 
     suspend fun saveWidgetConfig(config: WidgetConfigEntity) {
         widgetDao.upsertWidgetConfig(config.copy(updatedAt = System.currentTimeMillis()))
         NotesWidgetUpdater.updateWidget(context, config.appWidgetId)
+        BackupManager.scheduleAutoBackup(context, this)
     }
 
     suspend fun getWidgetConfig(appWidgetId: Int): WidgetConfigEntity? =
@@ -154,7 +161,15 @@ class NotesRepository(
             )
         }
         val allWidgets = widgetDao.getAllWidgetsSnapshot().map { it.toModel() }
-        return ConfigStore.encodeBundle(StudioExportBundle(notes = allNotes, widgets = allWidgets))
+        val popupBgHex = ConfigStore.loadPopupBgHex(context)
+        return ConfigStore.encodeBundle(
+            StudioExportBundle(
+                exportedAt = System.currentTimeMillis(),
+                popupBgHex = popupBgHex,
+                notes = allNotes,
+                widgets = allWidgets
+            )
+        )
     }
 
     suspend fun importBundleJson(jsonText: String): Result<Int> {
@@ -192,6 +207,9 @@ class NotesRepository(
             // Applique aussi le premier préréglage de verre importé comme style par défaut
             bundle.widgets.firstOrNull()?.let { first ->
                 ConfigStore.saveDefaultGlass(context, first.glass)
+            }
+            bundle.popupBgHex?.takeIf { it.isNotBlank() }?.let { hex ->
+                ConfigStore.savePopupBgHex(context, hex)
             }
             NotesWidgetUpdater.updateAll(context)
             importedCount
