@@ -92,20 +92,21 @@ data class WidgetConfigEntity(
     val format: WidgetFormat,
     val noteId: String?,
     val contentMode: ContentMode,
-    val transparency: Int = 36,
-    val blur: Int = 72,
-    val blurSaturation: Int = 160,
-    val glassStyle: GlassStyle = GlassStyle.DARK,
+    val fullTransparent: Boolean = false,
+    val transparency: Int = 100,
+    val blur: Int = 0,
+    val blurSaturation: Int = 0,
+    val glassStyle: GlassStyle = GlassStyle.TINTED,
     val colorMode: String = "GRADIENT",
-    val glassTintHex: String = "#152036",
-    val glassTintEndHex: String = "#070B14",
-    val gradientAngle: Int = 140,
+    val glassTintHex: String = "#FFFFFF",
+    val glassTintEndHex: String = "#FFFFFF",
+    val gradientAngle: Int = 180,
     val luminousBorder: Boolean = true,
     val borderIntensity: Int = 62,
     val borderWidthDp: Float = 1.2f,
-    val iridescent: Boolean = true,
+    val iridescent: Boolean = false,
     val iridescentIntensity: Int = 38,
-    val reflectionEnabled: Boolean = true,
+    val reflectionEnabled: Boolean = false,
     val reflectionIntensity: Int = 54,
     val grainEnabled: Boolean = false,
     val grainIntensity: Int = 20,
@@ -122,6 +123,7 @@ data class WidgetConfigEntity(
         noteId = noteId,
         contentMode = contentMode,
         glass = GlassConfig(
+            fullTransparent = fullTransparent,
             transparency = transparency,
             blur = blur,
             blurSaturation = blurSaturation,
@@ -154,6 +156,7 @@ data class WidgetConfigEntity(
             format = model.format,
             noteId = model.noteId,
             contentMode = model.contentMode,
+            fullTransparent = model.glass.fullTransparent,
             transparency = model.glass.transparency,
             blur = model.glass.blur,
             blurSaturation = model.glass.blurSaturation,
@@ -279,7 +282,7 @@ interface WidgetConfigDao {
         ChecklistItemEntity::class,
         WidgetConfigEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -301,13 +304,19 @@ abstract class NoteDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE widget_configs ADD COLUMN fullTransparent INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): NoteDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     NoteDatabase::class.java,
                     "instants_notes.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
         }
     }

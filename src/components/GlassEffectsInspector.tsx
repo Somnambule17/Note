@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { Palette, RotateCcw } from 'lucide-react';
+import { Frame, Palette, RotateCcw } from 'lucide-react';
 import { GLASS_PRESETS, WIDGET_FORMATS } from '../data/seedData';
 import type {
   GlassSettings,
@@ -62,9 +62,10 @@ export const GlassEffectsInspector = memo(function GlassEffectsInspector({
 }: GlassEffectsInspectorProps) {
   const glass = widget.glass;
   const colorMode = glass.colorMode ?? 'GRADIENT';
-  const reflectionEnabled = glass.reflectionEnabled ?? true;
+  const reflectionEnabled = glass.reflectionEnabled ?? false;
   const iridescent = glass.iridescent ?? false;
   const grainEnabled = glass.grainEnabled ?? false;
+  const fullTransparent = Boolean(glass.fullTransparent);
 
   return (
     <div className="space-y-6">
@@ -251,7 +252,7 @@ export const GlassEffectsInspector = memo(function GlassEffectsInspector({
               />
               <FilledSlider
                 label="Angle du dégradé"
-                value={glass.gradientAngle ?? 140}
+                value={glass.gradientAngle ?? 180}
                 min={0}
                 max={360}
                 unit="°"
@@ -267,6 +268,49 @@ export const GlassEffectsInspector = memo(function GlassEffectsInspector({
         <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
           Transparence &amp; Optique
         </h3>
+        <button
+          type="button"
+          aria-pressed={fullTransparent}
+          onClick={() =>
+            onUpdateGlass(widget.id, {
+              fullTransparent: !fullTransparent,
+              ...(!fullTransparent ? { luminousBorder: true } : {}),
+            })
+          }
+          className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+            fullTransparent
+              ? 'bg-[#0F5CE0] dark:bg-[#60A5FA] border-[#0F5CE0] dark:border-[#60A5FA] text-white dark:text-[#0B1018]'
+              : 'bg-slate-50 dark:bg-[#131B28] border-slate-200 dark:border-[#243044] text-slate-800 dark:text-slate-100 hover:border-[#0F5CE0] dark:hover:border-[#60A5FA]'
+          }`}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Frame className="w-4 h-4 shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold leading-tight">
+                Fond 100 % transparent
+              </span>
+              <span
+                className={`block text-[10px] leading-tight mt-0.5 ${
+                  fullTransparent
+                    ? 'text-white/85 dark:text-[#0B1018]/75'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                Tout invisible sauf le cadre
+              </span>
+            </span>
+          </span>
+          <span
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+              fullTransparent
+                ? 'bg-white/20 dark:bg-[#0B1018]/15'
+                : 'bg-slate-200 dark:bg-[#243044] text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {fullTransparent ? 'Actif' : 'Inactif'}
+          </span>
+        </button>
+        <div className={fullTransparent ? 'opacity-45 space-y-3.5 transition-opacity' : 'space-y-3.5 transition-opacity'}>
         <FilledSlider
           label="Transparence"
           value={glass.transparency}
@@ -285,12 +329,13 @@ export const GlassEffectsInspector = memo(function GlassEffectsInspector({
         />
         <FilledSlider
           label="Saturation du verre"
-          value={glass.blurSaturation ?? 160}
-          min={100}
+          value={glass.blurSaturation ?? 0}
+          min={0}
           max={220}
           unit="%"
           onChange={(v) => onUpdateGlass(widget.id, { blurSaturation: v })}
         />
+        </div>
       </section>
 
       {/* 5. Lumière & Matière (nouveaux effets !) */}

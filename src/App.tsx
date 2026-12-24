@@ -345,7 +345,7 @@ export default function App() {
       format,
       noteId: defaultNote?.id || null,
       contentMode: defaultNote?.mode || 'NOTE',
-      glass: { ...GLASS_PRESETS[1].glass },
+      glass: { ...GLASS_PRESETS[0].glass },
       updatedAt: Date.now(),
     };
     setWidgets((prev) => [...prev, newWidget]);

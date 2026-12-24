@@ -27,9 +27,10 @@ export interface Note {
 }
 
 export interface GlassSettings {
+  fullTransparent?: boolean; // true = tout 100 % transparent sauf le cadre
   transparency: number; // 0 to 100 (0 = opaque, 100 = totalement transparent)
   blur: number; // 0 to 100
-  blurSaturation?: number; // 100 to 220 (%)
+  blurSaturation?: number; // 0 to 220 (%)
   glassStyle: GlassStyle;
   colorMode?: 'SOLID' | 'GRADIENT';
   glassTintHex: string;

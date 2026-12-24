@@ -54,7 +54,9 @@ function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): nu
 export function estimateGlassContrast(glass: GlassSettings, backdropIsDark: boolean): number {
   const bgRgb = hexToRgb(getBaseGlassHex(glass));
   const backdropRgb = backdropIsDark ? { r: 22, g: 38, b: 64 } : { r: 222, g: 229, b: 238 };
-  const opacity = 1 - Math.max(0, Math.min(100, glass.transparency)) / 100;
+  const opacity = glass.fullTransparent
+    ? 0
+    : 1 - Math.max(0, Math.min(100, glass.transparency)) / 100;
 
   const blended = {
     r: bgRgb.r * opacity + backdropRgb.r * (1 - opacity),
@@ -73,20 +75,41 @@ export function buildGlassSurfaceStyle(
   glass: GlassSettings,
   renderMode: 'compose' | 'remoteviews'
 ): CSSProperties {
+  if (glass.fullTransparent) {
+    const frameWidth = glass.borderWidthDp ?? 1.2;
+    const frameAlpha = Math.max(0.2, (glass.borderIntensity / 100) * 0.9);
+    const iridActiveFrame = glass.iridescent ?? false;
+    const frameColor = iridActiveFrame
+      ? hexToRgba('#C8E4FF', Math.min(0.95, frameAlpha + 0.1))
+      : glass.glassStyle === 'LIGHT'
+        ? hexToRgba('#FFFFFF', Math.min(0.95, frameAlpha + 0.1))
+        : hexToRgba('#E2EEFF', frameAlpha);
+
+    return {
+      background: 'transparent',
+      borderRadius: `${glass.cornerRadiusDp}px`,
+      borderWidth: `${frameWidth}px`,
+      borderStyle: 'solid',
+      borderColor: frameColor,
+      boxShadow: 'none',
+      color: glass.textColorHex,
+    };
+  }
+
   const startHex = getBaseGlassHex(glass);
   const endHex = getEndGlassHex(glass);
   const useGradient = (glass.colorMode ?? 'GRADIENT') === 'GRADIENT';
-  const angle = glass.gradientAngle ?? 140;
+  const angle = glass.gradientAngle ?? 180;
   const opacity = Math.max(0.06, Math.min(1, 1 - glass.transparency / 100));
   const blurPx = renderMode === 'compose' ? Math.round((glass.blur / 100) * 28) : 0;
-  const blurSat = glass.blurSaturation ?? 160;
+  const blurSat = glass.blurSaturation ?? 0;
   const borderWidth = glass.luminousBorder ? (glass.borderWidthDp ?? 1.2) : 0;
   const borderAlpha = glass.luminousBorder ? Math.max(0.08, (glass.borderIntensity / 100) * 0.85) : 0;
   const shadowRatio = glass.shadowElevation / 100;
   const shadowAlpha = shadowRatio * 0.48;
   const shadowSpread = Math.round(shadowRatio * 34);
   const shadowY = Math.round(shadowRatio * 16);
-  const sheenActive = glass.reflectionEnabled ?? true;
+  const sheenActive = glass.reflectionEnabled ?? false;
   const sheenAlpha = sheenActive ? ((glass.reflectionIntensity ?? 55) / 100) * (glass.glassStyle === 'LIGHT' ? 0.55 : 0.24) : 0;
   const iridActive = glass.iridescent ?? false;
   const iridAlpha = iridActive ? ((glass.iridescentIntensity ?? 45) / 100) * 0.45 : 0;
@@ -141,7 +164,8 @@ export function buildGlassSurfaceStyle(
 }
 
 export function buildSheenOverlayStyle(glass: GlassSettings): CSSProperties {
-  const active = glass.reflectionEnabled ?? true;
+  if (glass.fullTransparent) return { display: 'none' };
+  const active = glass.reflectionEnabled ?? false;
   const intensity = (glass.reflectionIntensity ?? 55) / 100;
   if (!active || intensity <= 0.01) return { display: 'none' };
   const alpha = glass.glassStyle === 'LIGHT' ? intensity * 0.42 : intensity * 0.2;
@@ -152,6 +176,7 @@ export function buildSheenOverlayStyle(glass: GlassSettings): CSSProperties {
 }
 
 export function buildIridescentOverlayStyle(glass: GlassSettings): CSSProperties {
+  if (glass.fullTransparent) return { display: 'none' };
   const active = glass.iridescent ?? false;
   const intensity = (glass.iridescentIntensity ?? 45) / 100;
   if (!active || intensity <= 0.01) return { display: 'none' };
@@ -167,6 +192,7 @@ const GRAIN_SVG_URL =
   `url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
 export function buildGrainOverlayStyle(glass: GlassSettings): CSSProperties {
+  if (glass.fullTransparent) return { display: 'none' };
   const active = glass.grainEnabled ?? false;
   const intensity = (glass.grainIntensity ?? 22) / 100;
   if (!active || intensity <= 0.01) return { display: 'none' };

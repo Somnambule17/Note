@@ -79,9 +79,11 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
   const sheenStyle = useMemo(() => buildSheenOverlayStyle(widget.glass), [widget.glass]);
   const iridescentStyle = useMemo(() => buildIridescentOverlayStyle(widget.glass), [widget.glass]);
   const grainStyle = useMemo(() => buildGrainOverlayStyle(widget.glass), [widget.glass]);
+  const isFullTransparent = Boolean(widget.glass.fullTransparent);
   const textColor = widget.glass.textColorHex;
   const mutedColor = hexToRgba(textColor, 0.72);
-  const subtleLineColor = hexToRgba(textColor, 0.16);
+  const subtleLineColor = isFullTransparent ? 'transparent' : hexToRgba(textColor, 0.16);
+  const emptyPlusBg = isFullTransparent ? 'transparent' : hexToRgba(textColor, 0.1);
   const navPillBg =
     widget.glass.glassStyle === 'LIGHT'
       ? 'rgba(255, 255, 255, 0.72)'
@@ -201,7 +203,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
                 className="w-12 h-12 rounded-full border-2 flex items-center justify-center"
                 style={{
                   borderColor: hexToRgba(textColor, 0.65),
-                  backgroundColor: hexToRgba(textColor, 0.1),
+                  backgroundColor: emptyPlusBg,
                   color: textColor,
                 }}
                 aria-label="Créer un dessin"
@@ -215,7 +217,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
                 className="w-12 h-12 rounded-full border-2 flex items-center justify-center"
                 style={{
                   borderColor: hexToRgba(textColor, 0.65),
-                  backgroundColor: hexToRgba(textColor, 0.1),
+                  backgroundColor: emptyPlusBg,
                   color: textColor,
                 }}
                 aria-label="Créer une liste"
@@ -243,7 +245,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
               className="w-12 h-12 rounded-full border-2 flex items-center justify-center"
               style={{
                 borderColor: hexToRgba(textColor, 0.65),
-                backgroundColor: hexToRgba(textColor, 0.1),
+                backgroundColor: emptyPlusBg,
                 color: textColor,
               }}
               aria-label="Écrire une note"
@@ -401,7 +403,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
                 } rounded-full border-2 flex items-center justify-center`}
                 style={{
                   borderColor: hexToRgba(textColor, 0.65),
-                  backgroundColor: hexToRgba(textColor, 0.1),
+                  backgroundColor: emptyPlusBg,
                   color: textColor,
                 }}
                 aria-label="Créer un dessin"
@@ -429,7 +431,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
                 } rounded-full border-2 flex items-center justify-center`}
                 style={{
                   borderColor: hexToRgba(textColor, 0.65),
-                  backgroundColor: hexToRgba(textColor, 0.1),
+                  backgroundColor: emptyPlusBg,
                   color: textColor,
                 }}
                 aria-label="Écrire une note"
@@ -447,7 +449,7 @@ export const LiquidGlassWidgetCard = memo(function LiquidGlassWidgetCard({
                 } rounded-full border-2 flex items-center justify-center`}
                 style={{
                   borderColor: hexToRgba(textColor, 0.65),
-                  backgroundColor: hexToRgba(textColor, 0.1),
+                  backgroundColor: emptyPlusBg,
                   color: textColor,
                 }}
                 aria-label="Créer une liste"

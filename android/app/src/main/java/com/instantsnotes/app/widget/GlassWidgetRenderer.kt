@@ -75,13 +75,13 @@ object GlassWidgetRenderer {
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        val shadowRatio = glass.shadowElevation.coerceIn(0, 100) / 100f
-        val outerMargin = dp(max(2f, shadowRatio * 7f))
+        val shadowRatio = if (glass.fullTransparent) 0f else glass.shadowElevation.coerceIn(0, 100) / 100f
+        val outerMargin = dp(if (glass.fullTransparent) 2f else max(2f, shadowRatio * 7f))
         val cardRect = RectF(outerMargin, outerMargin, w - outerMargin, h - outerMargin)
         val corner = dp(glass.cornerRadiusDp.coerceIn(0, 32).toFloat())
 
         // 1. Ombre portée douce
-        if (shadowRatio > 0.04f) {
+        if (!glass.fullTransparent && shadowRatio > 0.04f) {
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = withAlpha(Color.BLACK, shadowRatio * 0.28f)
                 setShadowLayer(
@@ -94,8 +94,9 @@ object GlassWidgetRenderer {
             canvas.drawRoundRect(cardRect, corner, corner, shadowPaint)
         }
 
-        // 2. Corps translucide (dégradé orientable ou uni)
-        val startBase = resolveBaseColor(glass)
+        if (!glass.fullTransparent) {
+            // 2. Corps translucide (dégradé orientable ou uni)
+            val startBase = resolveBaseColor(glass)
         val endBase = if (glass.colorMode.equals("GRADIENT", ignoreCase = true)) {
             resolveEndColor(glass)
         } else {
@@ -172,10 +173,15 @@ object GlassWidgetRenderer {
             }
             canvas.restore()
         }
+        }
 
-        // 5. Bordure lumineuse (standard ou irisée)
-        if (glass.luminousBorder && glass.borderIntensity > 0) {
-            val intensity = glass.borderIntensity.coerceIn(0, 100) / 100f
+        // 5. Bordure lumineuse (standard ou irisée) — toujours tracée en mode cadre seul
+        if (glass.fullTransparent || (glass.luminousBorder && glass.borderIntensity > 0)) {
+            val intensity = if (glass.fullTransparent) {
+                (glass.borderIntensity.coerceIn(0, 100) / 100f).let { if (it > 0f) it else 0.62f }
+            } else {
+                glass.borderIntensity.coerceIn(0, 100) / 100f
+            }
             val strokePx = dp(glass.borderWidthDp.coerceIn(0.5f, 3.0f))
             val strokeRect = RectF(
                 cardRect.left + strokePx / 2f,

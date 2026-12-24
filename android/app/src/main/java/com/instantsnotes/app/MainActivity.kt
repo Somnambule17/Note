@@ -791,19 +791,32 @@ fun WidgetCustomizerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(148.dp)
-                    .shadow((glass.shadowElevation / 6f).dp, shape)
+                    .then(
+                        if (glass.fullTransparent) {
+                            Modifier
+                        } else {
+                            Modifier.shadow((glass.shadowElevation / 6f).dp, shape)
+                        }
+                    )
                     .clip(shape)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            colors = listOf(
-                                startColor.copy(alpha = (alpha + 0.08f).coerceAtMost(1f)),
-                                endColor.copy(alpha = (alpha - 0.02f).coerceAtLeast(0.08f))
+                    .then(
+                        if (glass.fullTransparent) {
+                            Modifier.background(Color.Transparent)
+                        } else {
+                            Modifier.background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        startColor.copy(alpha = (alpha + 0.08f).coerceAtMost(1f)),
+                                        endColor.copy(alpha = (alpha - 0.02f).coerceAtLeast(0.08f))
+                                    )
+                                )
                             )
-                        )
+                        }
                     )
                     .then(
-                        if (glass.luminousBorder) {
-                            val borderIntensity = (glass.borderIntensity / 100f).coerceIn(0.1f, 0.95f)
+                        if (glass.fullTransparent || glass.luminousBorder) {
+                            val rawBorder = glass.borderIntensity / 100f
+                            val borderIntensity = (if (glass.fullTransparent && rawBorder <= 0f) 0.62f else rawBorder).coerceIn(0.1f, 0.95f)
                             val borderBrush = if (glass.iridescent && glass.iridescentIntensity > 0) {
                                 val ir = (glass.iridescentIntensity / 100f).coerceIn(0f, 1f)
                                 androidx.compose.ui.graphics.Brush.linearGradient(
@@ -829,7 +842,7 @@ fun WidgetCustomizerScreen(
                         }
                     )
             ) {
-                if (glass.reflectionEnabled && glass.reflectionIntensity > 0) {
+                if (!glass.fullTransparent && glass.reflectionEnabled && glass.reflectionIntensity > 0) {
                     val sheenAlpha = (glass.reflectionIntensity / 100f) *
                         if (glass.glassStyle == GlassStyle.LIGHT) 0.42f else 0.22f
                     Box(
@@ -865,7 +878,11 @@ fun WidgetCustomizerScreen(
                         fontSize = glass.textSizeSp.sp
                     )
                     Text(
-                        text = "Transparence ${draft.transparency}% · Saturation ${draft.blurSaturation}% · Rayon ${draft.cornerRadiusDp}dp",
+                        text = if (draft.fullTransparent) {
+                            "Fond 100 % transparent (cadre seul) · Rayon ${draft.cornerRadiusDp}dp"
+                        } else {
+                            "Transparence ${draft.transparency}% · Saturation ${draft.blurSaturation}% · Rayon ${draft.cornerRadiusDp}dp"
+                        },
                         color = fgColor.copy(alpha = 0.78f),
                         fontSize = 12.sp
                     )
@@ -936,13 +953,34 @@ fun WidgetCustomizerScreen(
                 )
             }
 
+            if (draft.fullTransparent) {
+                Button(
+                    onClick = { draft = draft.copy(fullTransparent = false) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Fond 100 % transparent (cadre seul) · Actif")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        draft = draft.copy(
+                            fullTransparent = true,
+                            luminousBorder = true
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Fond 100 % transparent (cadre seul)")
+                }
+            }
+
             GlassSliderRow("Transparence", draft.transparency, 0f..100f, "%") {
                 draft = draft.copy(transparency = it)
             }
             GlassSliderRow("Flou optique", draft.blur, 0f..100f, "%") {
                 draft = draft.copy(blur = it)
             }
-            GlassSliderRow("Saturation du verre", draft.blurSaturation, 80f..220f, "%") {
+            GlassSliderRow("Saturation du verre", draft.blurSaturation, 0f..220f, "%") {
                 draft = draft.copy(blurSaturation = it)
             }
             if (draft.colorMode.equals("GRADIENT", ignoreCase = true)) {

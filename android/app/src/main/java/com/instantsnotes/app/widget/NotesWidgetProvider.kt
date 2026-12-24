@@ -125,7 +125,7 @@ object NotesWidgetUpdater {
         else -> WidgetFormat.W2X2
     }
 
-    private fun renderEmptyPlusBitmap(color: Int, sizePx: Int): Bitmap {
+    private fun renderEmptyPlusBitmap(color: Int, sizePx: Int, fillCircle: Boolean = true): Bitmap {
         val safeSize = sizePx.coerceIn(64, 240)
         val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -134,11 +134,13 @@ object NotesWidgetUpdater {
         val strokeWidth = (safeSize * 0.055f).coerceAtLeast(3f)
         val radius = (safeSize / 2f) - strokeWidth
 
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            this.color = ColorUtils.setAlphaComponent(color, 26)
+        if (fillCircle) {
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                this.color = ColorUtils.setAlphaComponent(color, 26)
+            }
+            canvas.drawCircle(cx, cy, radius, fillPaint)
         }
-        canvas.drawCircle(cx, cy, radius, fillPaint)
 
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -302,7 +304,7 @@ object NotesWidgetUpdater {
                 views.setViewVisibility(R.id.widget_compact_primary, View.GONE)
                 views.setViewVisibility(R.id.widget_compact_secondary, View.GONE)
                 views.setViewVisibility(R.id.widget_compact_plus, View.VISIBLE)
-                val plusBmp = renderEmptyPlusBitmap(primaryColor, (48 * density).toInt())
+                val plusBmp = renderEmptyPlusBitmap(primaryColor, (48 * density).toInt(), !glass.fullTransparent)
                 views.setImageViewBitmap(R.id.widget_compact_plus, plusBmp)
             } else {
                 views.setViewVisibility(R.id.widget_compact_drawing, View.GONE)
@@ -381,7 +383,7 @@ object NotesWidgetUpdater {
                 views.setViewVisibility(R.id.widget_empty_plus, View.VISIBLE)
                 views.setImageViewBitmap(
                     R.id.widget_empty_plus,
-                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt())
+                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt(), !glass.fullTransparent)
                 )
             }
         } else if (activeMode == ContentMode.NOTE) {
@@ -394,7 +396,7 @@ object NotesWidgetUpdater {
                 views.setViewVisibility(R.id.widget_empty_plus, View.VISIBLE)
                 views.setImageViewBitmap(
                     R.id.widget_empty_plus,
-                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt())
+                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt(), !glass.fullTransparent)
                 )
             } else {
                 views.setViewVisibility(R.id.widget_empty_plus, View.GONE)
@@ -419,7 +421,7 @@ object NotesWidgetUpdater {
                 views.setViewVisibility(R.id.widget_empty_plus, View.VISIBLE)
                 views.setImageViewBitmap(
                     R.id.widget_empty_plus,
-                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt())
+                    renderEmptyPlusBitmap(primaryColor, (emptyPlusDp * density).toInt(), !glass.fullTransparent)
                 )
             } else {
                 views.setViewVisibility(R.id.widget_empty_plus, View.GONE)
