@@ -207,54 +207,89 @@ class QuickNoteActivity : ComponentActivity() {
                             ) { /* Garde la popup ouverte sur tap intérieur */ }
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Barre supérieure : switch ‹ 1/N › + Note/Liste + Fermer
-                            Row(
+                            // Barre supérieure : navigation + suppression / fermeture
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (allNotes.size > 1) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton(onClick = {
-                                            val nextIdx = (currentIndex - 1 + allNotes.size) % allNotes.size
-                                            currentIndex = nextIdx
-                                            val target = allNotes[nextIdx]
-                                            applyNote(target)
-                                            scope.launch { syncWidgetToNote(target) }
-                                        }) {
-                                            Text("‹", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    if (allNotes.size > 1) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TextButton(onClick = {
+                                                val nextIdx = (currentIndex - 1 + allNotes.size) % allNotes.size
+                                                currentIndex = nextIdx
+                                                val target = allNotes[nextIdx]
+                                                applyNote(target)
+                                                scope.launch { syncWidgetToNote(target) }
+                                            }) {
+                                                Text("‹", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            Text(
+                                                text = "${currentIndex + 1}/${allNotes.size}",
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            TextButton(onClick = {
+                                                val nextIdx = (currentIndex + 1) % allNotes.size
+                                                currentIndex = nextIdx
+                                                val target = allNotes[nextIdx]
+                                                applyNote(target)
+                                                scope.launch { syncWidgetToNote(target) }
+                                            }) {
+                                                Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                            }
                                         }
+                                    } else {
                                         Text(
-                                            text = "${currentIndex + 1}/${allNotes.size}",
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "Instants Notes",
+                                            style = MaterialTheme.typography.titleMedium
                                         )
-                                        TextButton(onClick = {
-                                            val nextIdx = (currentIndex + 1) % allNotes.size
-                                            currentIndex = nextIdx
-                                            val target = allNotes[nextIdx]
-                                            applyNote(target)
-                                            scope.launch { syncWidgetToNote(target) }
-                                        }) {
-                                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (current != null) {
+                                            Button(
+                                                onClick = {
+                                                    scope.launch {
+                                                        repo.saveNote(
+                                                            current.note.copy(
+                                                                content = content,
+                                                                drawingBase64 = drawingBase64
+                                                            )
+                                                        )
+                                                        syncWidgetToNote(current)
+                                                        finish()
+                                                    }
+                                                }
+                                            ) {
+                                                Text("Enregistrer")
+                                            }
+                                            Spacer(Modifier.width(4.dp))
+                                            IconButton(onClick = { showDeleteConfirm = true }) {
+                                                Icon(
+                                                    Icons.Default.Delete,
+                                                    contentDescription = "Supprimer",
+                                                    tint = Color(0xFFEF4444)
+                                                )
+                                            }
+                                        }
+                                        IconButton(onClick = { finish() }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Fermer")
                                         }
                                     }
-                                } else {
-                                    Text(
-                                        text = "Instants Notes",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
                                 }
 
                                 Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.End
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (current != null) {
                                         FilterChip(
@@ -325,18 +360,6 @@ class QuickNoteActivity : ComponentActivity() {
                                             }
                                         )
                                     }
-                                }
-                                if (current != null) {
-                                    IconButton(onClick = { showDeleteConfirm = true }) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = "Supprimer",
-                                            tint = Color(0xFFEF4444)
-                                        )
-                                    }
-                                }
-                                IconButton(onClick = { finish() }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Fermer")
                                 }
                             }
 
@@ -492,36 +515,6 @@ class QuickNoteActivity : ComponentActivity() {
                                             ),
                                             label = { Text("Contenu de la note") }
                                         )
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider(color = dividerColor)
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(onClick = { finish() }) {
-                                    Text("Fermer")
-                                }
-                                if (current != null) {
-                                    Button(onClick = {
-                                        scope.launch {
-                                            repo.saveNote(
-                                                current.note.copy(
-                                                    content = content,
-                                                    drawingBase64 = drawingBase64
-                                                )
-                                            )
-                                            syncWidgetToNote(current)
-                                            finish()
-                                        }
-                                    }) {
-                                        Text("Enregistrer")
                                     }
                                 }
                             }

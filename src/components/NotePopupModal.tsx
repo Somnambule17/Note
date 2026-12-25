@@ -8,6 +8,7 @@ import {
   Palette,
   Pin,
   Plus,
+  Save,
   Trash2,
   X,
 } from 'lucide-react';
@@ -319,6 +320,16 @@ export function NotePopupModal({
 
             <button
               type="button"
+              onClick={onClose}
+              style={{ backgroundColor: accentBg, color: accentFg }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer shrink-0"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Enregistrer
+            </button>
+
+            <button
+              type="button"
               onClick={() => setConfirmDelete(true)}
               aria-label="Supprimer cette note"
               title="Supprimer"
@@ -589,28 +600,6 @@ export function NotePopupModal({
             </div>
           )}
         </div>
-
-        {/* Pied discret */}
-        <footer
-          className="px-5 sm:px-6 py-3.5 border-t flex items-center justify-between gap-4 shrink-0"
-          style={{ backgroundColor: panelBg, borderColor: borderCol }}
-        >
-          <span className="text-xs tabular-nums" style={{ color: mutedFgColor }}>
-            {note.mode === 'LIST'
-              ? `${remaining} tâche${remaining > 1 ? 's' : ''} restante${remaining > 1 ? 's' : ''} · Sauvegarde auto`
-              : note.mode === 'DRAWING'
-                ? 'Dessin transparent · Sauvegarde automatique sur le widget'
-                : 'Sauvegarde automatique · Synchro instantanée sur le widget'}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{ backgroundColor: accentBg, color: accentFg }}
-            className="px-4 py-2 rounded-xl hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer shrink-0"
-          >
-            Terminé
-          </button>
-        </footer>
       </div>
 
       {confirmDelete && (
